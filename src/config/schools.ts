@@ -3,13 +3,13 @@ export const SCHOOLS = [
     id: 'nanjangudu',
     name: 'Wisdom School, Nanjangudu',
     location: 'Nanjangudu',
-    api: 'http://3.109.213.129:3001',
+    api: '/api/nanjangudu',
   },
   {
     id: 'krnagar',
     name: 'Wisdom School, KR Nagar',
     location: 'KR Nagar',
-    api: 'http://3.109.213.129:3002',
+    api: '/api/krnagar',
   },
   // TEMPORARY — local structure-viewing only, points at a throwaway empty local
   // database (no real data). Remove this entry once done.
