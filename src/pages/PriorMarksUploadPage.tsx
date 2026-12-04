@@ -228,28 +228,45 @@ export default function PriorMarksUploadPage({ allowedGrades }: { allowedGrades?
         </div>
         {loadingExisting ? (
           <div className="p-6 text-center text-gray-400 text-sm">Loading…</div>
-        ) : existing.filter((r: any) => !scopedGrades?.length || scopedGrades.includes(r.grade)).length === 0 ? (
-          <div className="p-6 text-center text-gray-400 text-sm">Nothing uploaded for this year yet</div>
-        ) : (
-          <table className="w-full text-xs">
-            <thead>
-              <tr className="bg-gray-50 text-gray-600 border-b border-gray-200">
-                <th className="px-4 py-2 text-left">Grade</th>
-                <th className="px-4 py-2 text-left">Subject</th>
-                <th className="px-4 py-2 text-right">Average %</th>
-              </tr>
-            </thead>
-            <tbody>
-              {existing.filter((r: any) => !scopedGrades?.length || scopedGrades.includes(r.grade)).map((r: any) => (
-                <tr key={r.id} className="border-b border-gray-100">
-                  <td className="px-4 py-2">{r.grade}</td>
-                  <td className="px-4 py-2">{r.subject}</td>
-                  <td className="px-4 py-2 text-right">{Number(r.average_percentage)}%</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
+        ) : (() => {
+          const filtered = existing.filter((r: any) => !scopedGrades?.length || scopedGrades.includes(r.grade));
+          if (filtered.length === 0) {
+            return <div className="p-6 text-center text-gray-400 text-sm">Nothing uploaded for this year yet</div>;
+          }
+          const subjects = [...new Set(filtered.map((r: any) => r.subject))].sort();
+          const grades = GRADE_ORDER.filter(g => filtered.some((r: any) => r.grade === g));
+          const byGradeSubject: Record<string, Record<string, number>> = {};
+          filtered.forEach((r: any) => {
+            byGradeSubject[r.grade] = byGradeSubject[r.grade] || {};
+            byGradeSubject[r.grade][r.subject] = Number(r.average_percentage);
+          });
+          return (
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs">
+                <thead>
+                  <tr className="bg-gray-50 text-gray-600 border-b border-gray-200">
+                    <th className="px-4 py-2 text-left sticky left-0 bg-gray-50">Grade</th>
+                    {subjects.map(s => (
+                      <th key={s} className="px-4 py-2 text-right whitespace-nowrap">{s}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {grades.map((g, i) => (
+                    <tr key={g} className={`border-b border-gray-100 ${i % 2 === 0 ? "bg-white" : "bg-gray-50"}`}>
+                      <td className="px-4 py-2 font-medium text-gray-700 sticky left-0 bg-inherit">{g}</td>
+                      {subjects.map(s => (
+                        <td key={s} className="px-4 py-2 text-right">
+                          {byGradeSubject[g]?.[s] !== undefined ? `${byGradeSubject[g][s]}%` : <span className="text-gray-300">—</span>}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          );
+        })()}
       </div>
     </div>
   );
