@@ -82,6 +82,34 @@ function MarkRangeFilter({ academicYear, examType, grade, section }: { academicY
   );
 }
 
+function AMETable({ ame }: { ame: any }) {
+  if (!ame) return null;
+  const rows = [
+    { ...ame.A, highlight: "bg-red-50" },
+    { ...ame.M2, highlight: "" },
+    { ...ame.M1, highlight: "" },
+    { ...ame.totalM, highlight: "bg-green-50 font-bold" },
+    { ...ame.E2, highlight: "" },
+    { ...ame.E1, highlight: "" },
+    { ...ame.totalE, highlight: "bg-blue-50 font-bold" },
+  ];
+  return (
+    <div className="bg-white rounded-xl shadow p-4">
+      <h3 className="text-sm font-bold text-gray-700 mb-3">📊 A/M/E Report ({ame.total} assessed)</h3>
+      <table className="w-full text-xs">
+        <thead><tr className="bg-gray-50 border-b"><th className="px-3 py-2 text-left">Band</th><th className="px-3 py-2 text-right">No. of Students</th><th className="px-3 py-2 text-right">Percentage</th></tr></thead>
+        <tbody>{rows.map((r, i) => (
+          <tr key={i} className={`border-b border-gray-100 ${r.highlight}`}>
+            <td className="px-3 py-2">{r.label}</td>
+            <td className="px-3 py-2 text-right">{r.count}</td>
+            <td className="px-3 py-2 text-right">{r.percentage}%</td>
+          </tr>
+        ))}</tbody>
+      </table>
+    </div>
+  );
+}
+
 export default function PASAPage({ allowedGrades }: { allowedGrades?: string[] } = {}) {
   const [activeTab, setActiveTab] = useState<"entry" | "bulk" | "dashboard" | "clear">("entry");
   const [academicYear, setAcademicYear] = useState(currentAcademicYear);
@@ -754,6 +782,7 @@ function PASADashboardTab({ academicYear, allowedGrades }: any) {
               ))}
             </div>
           </div>
+          <AMETable ame={data.ame} />
           {data.examTypeTrend?.length>0&&(
             <div className="bg-white rounded-xl shadow p-4">
               <h3 className="text-sm font-bold text-gray-700 mb-3">📈 Trend Across Exam Types ({academicYear})</h3>
