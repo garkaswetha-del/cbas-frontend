@@ -24,6 +24,64 @@ function KPICard({ label, value, color }: any) {
   );
 }
 
+// Lets the user type any min-max % range (e.g. 85-90, or the overlapping ranges
+// a school report might ask for like 90-95 AND 90-100) and see how many students
+// landed in it, instead of us guessing fixed buckets up front.
+function MarkRangeFilter({ academicYear, examType, grade, section }: { academicYear: string; examType?: string; grade?: string; section?: string }) {
+  const [min, setMin] = useState("0");
+  const [max, setMax] = useState("100");
+  const [result, setResult] = useState<any>(null);
+  const [loading, setLoading] = useState(false);
+
+  const check = async () => {
+    setLoading(true);
+    try {
+      const params = new URLSearchParams({ academic_year: academicYear, min, max });
+      if (examType) params.set("exam_type", examType);
+      if (grade) params.set("grade", grade);
+      if (section) params.set("section", section);
+      const r = await axios.get(`${API}/pasa/dashboard/range?${params.toString()}`);
+      setResult(r.data);
+    } catch { setResult(null); }
+    setLoading(false);
+  };
+
+  return (
+    <div className="bg-white rounded-xl shadow p-4">
+      <h3 className="text-sm font-bold text-gray-700 mb-3">🔍 Custom Mark-Range Check</h3>
+      <div className="flex items-end gap-2 flex-wrap mb-3">
+        <div><label className="text-xs text-gray-500 block mb-1">Min %</label>
+          <input type="number" value={min} onChange={e => setMin(e.target.value)} className="border border-gray-300 rounded px-2 py-1.5 text-sm w-20" /></div>
+        <div><label className="text-xs text-gray-500 block mb-1">Max %</label>
+          <input type="number" value={max} onChange={e => setMax(e.target.value)} className="border border-gray-300 rounded px-2 py-1.5 text-sm w-20" /></div>
+        <button onClick={check} disabled={loading} className="px-4 py-1.5 bg-indigo-600 text-white text-xs rounded-lg hover:bg-indigo-700 disabled:opacity-50 font-semibold">
+          {loading ? "Checking..." : "Check"}
+        </button>
+      </div>
+      {result && (
+        <div className="space-y-2">
+          <p className="text-sm text-gray-700">
+            <span className="font-bold text-indigo-700">{result.count_in_range}</span> of {result.total_assessed} assessed entries ({min}%–{max}%) —{" "}
+            <span className="font-bold">{result.percentage}%</span>
+          </p>
+          {result.students?.length > 0 && (
+            <div className="overflow-y-auto max-h-56 border border-gray-100 rounded">
+              <table className="w-full text-xs">
+                <thead className="sticky top-0 bg-gray-50"><tr className="text-gray-600 border-b"><th className="px-2 py-1 text-left">Student</th><th className="px-2 py-1 text-left">Grade</th><th className="px-2 py-1 text-left">Section</th><th className="px-2 py-1 text-left">Subject</th><th className="px-2 py-1 text-right">%</th></tr></thead>
+                <tbody>{result.students.map((s: any, i: number) => (
+                  <tr key={i} className={i % 2 === 0 ? "bg-white" : "bg-gray-50"}>
+                    <td className="px-2 py-1">{s.student_name}</td><td className="px-2 py-1">{s.grade}</td><td className="px-2 py-1">{s.section}</td><td className="px-2 py-1">{s.subject}</td><td className="px-2 py-1 text-right">{s.percentage}%</td>
+                  </tr>
+                ))}</tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function PASAPage({ allowedGrades }: { allowedGrades?: string[] } = {}) {
   const [activeTab, setActiveTab] = useState<"entry" | "bulk" | "dashboard" | "clear">("entry");
   const [academicYear, setAcademicYear] = useState(currentAcademicYear);
@@ -651,14 +709,32 @@ function PASADashboardTab({ academicYear, allowedGrades }: any) {
       {!loading&&dashTab==="school"&&data&&(
         <div className="space-y-4">
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <KPICard label="Total Entries" value={data.total_entries} color="border-indigo-500" />
-            <KPICard label="Grades" value={data.gradeSummary?.length} color="border-blue-500" />
-            <KPICard label="Subjects" value={data.subjectSummary?.length} color="border-green-500" />
+            <KPICard label="Overall Average" value={`${data.overall_avg?.toFixed?.(1) ?? data.overall_avg}%`} color="border-indigo-500" />
+            <KPICard label="Pass Rate (≥33%)" value={`${data.pass_rate}%`} color="border-green-500" />
+            <KPICard label="Total Entries" value={data.total_entries} color="border-blue-500" />
             <KPICard label="Weak Competencies" value={data.weakCompetencies?.length} color="border-red-500" />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="bg-white rounded-xl shadow p-4 flex items-center justify-between">
+              <div><p className="text-xs text-gray-500">🏆 Strongest Subject</p><p className="text-lg font-bold text-green-700">{data.strongest_subject?.subject}</p></div>
+              <p className="text-xl font-bold text-green-700">{data.strongest_subject?.avg?.toFixed(1)}%</p>
+            </div>
+            <div className="bg-white rounded-xl shadow p-4 flex items-center justify-between">
+              <div><p className="text-xs text-gray-500">⚠️ Weakest Subject</p><p className="text-lg font-bold text-red-700">{data.weakest_subject?.subject}</p></div>
+              <p className="text-xl font-bold text-red-700">{data.weakest_subject?.avg?.toFixed(1)}%</p>
+            </div>
+            <div className="bg-white rounded-xl shadow p-4 flex items-center justify-between">
+              <div><p className="text-xs text-gray-500">🏆 Strongest Grade</p><p className="text-lg font-bold text-green-700">{data.strongest_grade?.grade}</p></div>
+              <p className="text-xl font-bold text-green-700">{data.strongest_grade?.avg?.toFixed(1)}%</p>
+            </div>
+            <div className="bg-white rounded-xl shadow p-4 flex items-center justify-between">
+              <div><p className="text-xs text-gray-500">⚠️ Weakest Grade</p><p className="text-lg font-bold text-red-700">{data.weakest_grade?.grade}</p></div>
+              <p className="text-xl font-bold text-red-700">{data.weakest_grade?.avg?.toFixed(1)}%</p>
+            </div>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="bg-white rounded-xl shadow p-4">
-              <h3 className="text-sm font-bold text-gray-700 mb-3">Grade-wise Performance</h3>
+              <h3 className="text-sm font-bold text-gray-700 mb-3">Grade-wise Performance (ranked)</h3>
               {data.gradeSummary?.map((g:any)=>(
                 <div key={g.grade} className="flex items-center gap-3 mb-2">
                   <span className="text-xs text-gray-600 w-20">{g.grade}</span>
@@ -668,7 +744,7 @@ function PASADashboardTab({ academicYear, allowedGrades }: any) {
               ))}
             </div>
             <div className="bg-white rounded-xl shadow p-4">
-              <h3 className="text-sm font-bold text-gray-700 mb-3">Subject-wise Performance</h3>
+              <h3 className="text-sm font-bold text-gray-700 mb-3">Subject-wise Performance (ranked)</h3>
               {data.subjectSummary?.map((s:any)=>(
                 <div key={s.subject} className="flex items-center gap-3 mb-2">
                   <span className="text-xs text-gray-600 w-20 truncate">{s.subject}</span>
@@ -678,6 +754,36 @@ function PASADashboardTab({ academicYear, allowedGrades }: any) {
               ))}
             </div>
           </div>
+          {data.examTypeTrend?.length>0&&(
+            <div className="bg-white rounded-xl shadow p-4">
+              <h3 className="text-sm font-bold text-gray-700 mb-3">📈 Trend Across Exam Types ({academicYear})</h3>
+              <div className="flex items-end gap-4 h-32">
+                {data.examTypeTrend.map((e:any)=>(
+                  <div key={e.exam_type} className="flex-1 flex flex-col items-center justify-end h-full">
+                    <span className="text-xs font-bold text-gray-700 mb-1">{e.avg?.toFixed(1)}%</span>
+                    <div className="w-full bg-indigo-500 rounded-t" style={{height:`${Math.max(e.avg,2)}%`}}></div>
+                    <span className="text-xs text-gray-500 mt-1">{e.exam_type}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          {data.yearOverYear?.length>0&&(
+            <div className="bg-white rounded-xl shadow p-4">
+              <h3 className="text-sm font-bold text-gray-700 mb-3">📅 Year-over-Year — {data.priorYear} vs {academicYear}</h3>
+              <table className="w-full text-xs">
+                <thead><tr className="bg-gray-50 border-b"><th className="px-3 py-2 text-left">Subject</th><th className="px-3 py-2 text-right">{data.priorYear}</th><th className="px-3 py-2 text-right">{academicYear}</th><th className="px-3 py-2 text-right">Change</th></tr></thead>
+                <tbody>{data.yearOverYear.map((y:any)=>(
+                  <tr key={y.subject} className="border-b border-gray-100">
+                    <td className="px-3 py-2">{y.subject}</td>
+                    <td className="px-3 py-2 text-right text-gray-500">{y.prior_year}%</td>
+                    <td className="px-3 py-2 text-right font-medium">{y.this_year}%</td>
+                    <td className={`px-3 py-2 text-right font-bold ${y.delta>=0?"text-green-700":"text-red-700"}`}>{y.delta>=0?"▲":"▼"} {Math.abs(y.delta)}%</td>
+                  </tr>
+                ))}</tbody>
+              </table>
+            </div>
+          )}
           {data.weakCompetencies?.length>0&&(
             <div className="bg-white rounded-xl shadow p-4">
               <h3 className="text-sm font-bold text-gray-700 mb-3">⚠️ Weakest Competencies School-wide</h3>
@@ -693,6 +799,7 @@ function PASADashboardTab({ academicYear, allowedGrades }: any) {
               </table>
             </div>
           )}
+          <MarkRangeFilter academicYear={academicYear} examType={examType} />
         </div>
       )}
       {!loading&&dashTab==="grade"&&data&&(
