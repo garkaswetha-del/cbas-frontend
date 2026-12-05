@@ -170,7 +170,7 @@ function MarksSheetTab({ academicYear, allowedGrades }: any) {
   useEffect(()=>{if(grade){fetchSections();setSection("");setStudents([]);setConfigs([]);setMaxMarks({});setMarks({});}},[grade]);
   useEffect(()=>{if(grade&&section)loadSheet();},[grade,section,examType,academicYear]);
 
-  const fetchGrades=async()=>{try{const r=await axios.get(`${API}/students/stats`);const all:string[]=(r.data?.byGrade||[]).map((g:any)=>g.grade).sort();setGrades(allowedGrades?.length?all.filter((g:string)=>allowedGrades.includes(g)):all);}catch{}};
+  const fetchGrades=async()=>{try{const r=await axios.get(`${API}/students/stats`);const all:string[]=(r.data?.byGrade||[]).map((g:any)=>g.grade).filter((g:string)=>!g.startsWith("DEMO")).sort();setGrades(allowedGrades?.length?all.filter((g:string)=>allowedGrades.includes(g)):all);}catch{}};
   const fetchSections=async()=>{try{const r=await axios.get(`${API}/students/sections/${encodeURIComponent(grade)}`);setSections(r.data?.sections||[]);}catch{}};
   const fetchGradeSubjects=async()=>{try{const r=await axios.get(`${API}/grade-subjects`);setGradeSubjects(r.data||{});}catch{}};
 
@@ -692,7 +692,7 @@ function PASADashboardTab({ academicYear, allowedGrades }: any) {
   useEffect(()=>{if(grade)fetchSections();},[grade]);
   useEffect(()=>{fetchData();},[dashTab,academicYear,grade,section,examType]);
 
-  const fetchGrades=async()=>{try{const r=await axios.get(`${API}/students/stats`);const all:string[]=(r.data?.byGrade||[]).map((g:any)=>g.grade).sort();setGrades(allowedGrades?.length?all.filter((g:string)=>allowedGrades.includes(g)):all);}catch{}};
+  const fetchGrades=async()=>{try{const r=await axios.get(`${API}/students/stats`);const all:string[]=(r.data?.byGrade||[]).map((g:any)=>g.grade).filter((g:string)=>!g.startsWith("DEMO")).sort();setGrades(allowedGrades?.length?all.filter((g:string)=>allowedGrades.includes(g)):all);}catch{}};
   const fetchSections=async()=>{try{const r=await axios.get(`${API}/students/sections/${encodeURIComponent(grade)}`);setSections(r.data?.sections||[]);}catch{}};
 
   const fetchData=async()=>{
@@ -832,48 +832,188 @@ function PASADashboardTab({ academicYear, allowedGrades }: any) {
         </div>
       )}
       {!loading&&dashTab==="grade"&&data&&(
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div className="bg-white rounded-xl shadow p-4">
-            <h3 className="text-sm font-bold text-gray-700 mb-3">Section Performance</h3>
-            {data.sectionSummary?.map((s:any)=>(
-              <div key={s.section} className="flex items-center gap-3 mb-2">
-                <span className="text-xs text-gray-600 w-24">{s.section}</span>
-                <div className="flex-1 bg-gray-100 rounded-full h-2"><div className="bg-indigo-500 h-2 rounded-full" style={{width:`${s.avg}%`}}></div></div>
-                <span className="text-xs font-bold text-gray-700 w-12 text-right">{s.avg?.toFixed(1)}%</span>
-              </div>
-            ))}
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <KPICard label="Overall Average" value={`${data.overall_avg?.toFixed?.(1) ?? data.overall_avg}%`} color="border-indigo-500" />
+            <KPICard label="Pass Rate (≥33%)" value={`${data.pass_rate}%`} color="border-green-500" />
+            <KPICard label="Unique Students" value={data.unique_students_assessed} color="border-blue-500" />
+            <KPICard label="Total Entries" value={data.total_entries} color="border-gray-400" />
           </div>
-          <div className="bg-white rounded-xl shadow p-4">
-            <h3 className="text-sm font-bold text-gray-700 mb-3">Subject Performance</h3>
-            {data.subjectSummary?.map((s:any)=>(
-              <div key={s.subject} className="flex items-center gap-3 mb-2">
-                <span className="text-xs text-gray-600 w-24 truncate">{s.subject}</span>
-                <div className="flex-1 bg-gray-100 rounded-full h-2"><div className="bg-green-500 h-2 rounded-full" style={{width:`${s.avg}%`}}></div></div>
-                <span className="text-xs font-bold text-gray-700 w-12 text-right">{s.avg?.toFixed(1)}%</span>
-              </div>
-            ))}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="bg-white rounded-xl shadow p-4 flex items-center justify-between">
+              <div><p className="text-xs text-gray-500">🏆 Strongest Subject</p><p className="text-lg font-bold text-green-700">{data.strongest_subject?.subject}</p></div>
+              <p className="text-xl font-bold text-green-700">{data.strongest_subject?.avg?.toFixed(1)}%</p>
+            </div>
+            <div className="bg-white rounded-xl shadow p-4 flex items-center justify-between">
+              <div><p className="text-xs text-gray-500">⚠️ Weakest Subject (suggested focus)</p><p className="text-lg font-bold text-red-700">{data.weakest_subject?.subject}</p></div>
+              <p className="text-xl font-bold text-red-700">{data.weakest_subject?.avg?.toFixed(1)}%</p>
+            </div>
           </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="bg-white rounded-xl shadow p-4">
+              <h3 className="text-sm font-bold text-gray-700 mb-3">Section Performance (ranked)</h3>
+              {data.sectionSummary?.map((s:any)=>(
+                <div key={s.section} className="flex items-center gap-3 mb-2">
+                  <span className="text-xs text-gray-600 w-24">{s.section}</span>
+                  <div className="flex-1 bg-gray-100 rounded-full h-2"><div className="bg-indigo-500 h-2 rounded-full" style={{width:`${s.avg}%`}}></div></div>
+                  <span className="text-xs font-bold text-gray-700 w-12 text-right">{s.avg?.toFixed(1)}%</span>
+                </div>
+              ))}
+            </div>
+            <div className="bg-white rounded-xl shadow p-4">
+              <h3 className="text-sm font-bold text-gray-700 mb-3">Subject Performance (ranked)</h3>
+              {data.subjectSummary?.map((s:any)=>(
+                <div key={s.subject} className="flex items-center gap-3 mb-2">
+                  <span className="text-xs text-gray-600 w-24 truncate">{s.subject}</span>
+                  <div className="flex-1 bg-gray-100 rounded-full h-2"><div className="bg-green-500 h-2 rounded-full" style={{width:`${s.avg}%`}}></div></div>
+                  <span className="text-xs font-bold text-gray-700 w-12 text-right">{s.avg?.toFixed(1)}%</span>
+                </div>
+              ))}
+            </div>
+          </div>
+          <AMETable ame={data.ame} />
+          {data.examTypeTrend?.length>0&&(
+            <div className="bg-white rounded-xl shadow p-4">
+              <h3 className="text-sm font-bold text-gray-700 mb-3">📈 Trend Across Exam Types ({academicYear})</h3>
+              <div className="flex items-end gap-4 h-32">
+                {data.examTypeTrend.map((e:any)=>(
+                  <div key={e.exam_type} className="flex-1 flex flex-col items-center justify-end h-full">
+                    <span className="text-xs font-bold text-gray-700 mb-1">{e.avg?.toFixed(1)}%</span>
+                    <div className="w-full bg-indigo-500 rounded-t" style={{height:`${Math.max(e.avg,2)}%`}}></div>
+                    <span className="text-xs text-gray-500 mt-1">{e.exam_type}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          {data.yearOverYear?.length>0&&(
+            <div className="bg-white rounded-xl shadow p-4">
+              <h3 className="text-sm font-bold text-gray-700 mb-3">📅 Year-over-Year — {data.priorYear} vs {academicYear}</h3>
+              <table className="w-full text-xs">
+                <thead><tr className="bg-gray-50 border-b"><th className="px-3 py-2 text-left">Subject</th><th className="px-3 py-2 text-right">{data.priorYear}</th><th className="px-3 py-2 text-right">{academicYear}</th><th className="px-3 py-2 text-right">Change</th></tr></thead>
+                <tbody>{data.yearOverYear.map((y:any)=>(
+                  <tr key={y.subject} className="border-b border-gray-100">
+                    <td className="px-3 py-2">{y.subject}</td>
+                    <td className="px-3 py-2 text-right text-gray-500">{y.prior_year}%</td>
+                    <td className="px-3 py-2 text-right font-medium">{y.this_year}%</td>
+                    <td className={`px-3 py-2 text-right font-bold ${y.delta>=0?"text-green-700":"text-red-700"}`}>{y.delta>=0?"▲":"▼"} {Math.abs(y.delta)}%</td>
+                  </tr>
+                ))}</tbody>
+              </table>
+            </div>
+          )}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="bg-white rounded-xl shadow overflow-hidden">
+              <div className="px-4 py-3 bg-green-50 border-b border-green-200"><h3 className="text-sm font-bold text-green-800">🏆 Toppers</h3></div>
+              <table className="w-full text-xs">
+                <thead><tr className="bg-gray-50 border-b"><th className="px-3 py-2 text-left">Student</th><th className="px-3 py-2 text-left">Section</th><th className="px-3 py-2 text-right">Avg %</th></tr></thead>
+                <tbody>{data.toppers?.map((s:any,i:number)=>(
+                  <tr key={s.student_id} className={i%2===0?"bg-white":"bg-gray-50"}>
+                    <td className="px-3 py-2">{s.student_name}</td><td className="px-3 py-2">{s.section}</td><td className="px-3 py-2 text-right font-bold text-green-700">{s.avg?.toFixed(1)}%</td>
+                  </tr>
+                ))}</tbody>
+              </table>
+            </div>
+            <div className="bg-white rounded-xl shadow overflow-hidden">
+              <div className="px-4 py-3 bg-red-50 border-b border-red-200"><h3 className="text-sm font-bold text-red-800">⚠️ Needs Attention (below 33%)</h3></div>
+              {data.needsAttention?.length===0?(
+                <div className="p-4 text-center text-gray-400 text-sm">No students below the pass threshold 🎉</div>
+              ):(
+                <table className="w-full text-xs">
+                  <thead><tr className="bg-gray-50 border-b"><th className="px-3 py-2 text-left">Student</th><th className="px-3 py-2 text-left">Section</th><th className="px-3 py-2 text-right">Avg %</th></tr></thead>
+                  <tbody>{data.needsAttention?.map((s:any,i:number)=>(
+                    <tr key={s.student_id} className={i%2===0?"bg-white":"bg-gray-50"}>
+                      <td className="px-3 py-2">{s.student_name}</td><td className="px-3 py-2">{s.section}</td><td className="px-3 py-2 text-right font-bold text-red-700">{s.avg?.toFixed(1)}%</td>
+                    </tr>
+                  ))}</tbody>
+                </table>
+              )}
+            </div>
+          </div>
+          <MarkRangeFilter academicYear={academicYear} examType={examType} grade={grade} />
         </div>
       )}
       {!loading&&dashTab==="section"&&data&&(
-        <div className="bg-white rounded-xl shadow p-4">
-          <h3 className="text-sm font-bold text-gray-700 mb-3">Subject & Competency Overview</h3>
-          {data.subjectSummary?.map((s:any)=>(
-            <div key={s.subject} className="mb-4">
-              <div className="flex items-center gap-3 mb-1">
-                <span className="text-xs font-medium text-gray-700 w-24 truncate">{s.subject}</span>
-                <div className="flex-1 bg-gray-100 rounded-full h-2"><div className="bg-indigo-500 h-2 rounded-full" style={{width:`${s.avg_percentage}%`}}></div></div>
-                <span className="text-xs font-bold text-gray-700 w-20 text-right">{s.avg_percentage?.toFixed(1)}% ({s.assessed}/{s.total_students})</span>
-              </div>
-              {s.competency_avgs?.length>0&&(
-                <div className="ml-28 flex gap-2 flex-wrap">
-                  {s.competency_avgs.map((c:any)=>(
-                    <span key={c.code} className={`px-1.5 py-0.5 rounded text-xs ${c.avg<60?"bg-red-100 text-red-700":"bg-green-100 text-green-700"}`}>{c.code}: {c.avg?.toFixed(0)}%</span>
-                  ))}
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <KPICard label="Overall Average" value={`${data.overall_avg?.toFixed?.(1) ?? data.overall_avg}%`} color="border-indigo-500" />
+            <KPICard label="Pass Rate (≥33%)" value={`${data.pass_rate}%`} color="border-green-500" />
+            <KPICard label="Unique Students" value={data.unique_students_assessed} color="border-blue-500" />
+            <KPICard label="Subjects" value={data.subjects?.length} color="border-gray-400" />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="bg-white rounded-xl shadow p-4 flex items-center justify-between">
+              <div><p className="text-xs text-gray-500">🏆 Strongest Subject</p><p className="text-lg font-bold text-green-700">{data.strongest_subject?.subject}</p></div>
+              <p className="text-xl font-bold text-green-700">{data.strongest_subject?.avg?.toFixed(1)}%</p>
+            </div>
+            <div className="bg-white rounded-xl shadow p-4 flex items-center justify-between">
+              <div><p className="text-xs text-gray-500">⚠️ Weakest Subject (suggested focus)</p><p className="text-lg font-bold text-red-700">{data.weakest_subject?.subject}</p></div>
+              <p className="text-xl font-bold text-red-700">{data.weakest_subject?.avg?.toFixed(1)}%</p>
+            </div>
+          </div>
+          <div className="bg-white rounded-xl shadow p-4">
+            <h3 className="text-sm font-bold text-gray-700 mb-3">Subject & Competency Overview</h3>
+            {data.subjectSummary?.map((s:any)=>(
+              <div key={s.subject} className="mb-4">
+                <div className="flex items-center gap-3 mb-1">
+                  <span className="text-xs font-medium text-gray-700 w-24 truncate">{s.subject}</span>
+                  <div className="flex-1 bg-gray-100 rounded-full h-2"><div className="bg-indigo-500 h-2 rounded-full" style={{width:`${s.avg_percentage}%`}}></div></div>
+                  <span className="text-xs font-bold text-gray-700 w-20 text-right">{s.avg_percentage?.toFixed(1)}% ({s.assessed}/{s.total_students})</span>
                 </div>
+                {s.competency_avgs?.length>0&&(
+                  <div className="ml-28 flex gap-2 flex-wrap">
+                    {s.competency_avgs.map((c:any)=>(
+                      <span key={c.code} className={`px-1.5 py-0.5 rounded text-xs ${c.avg<60?"bg-red-100 text-red-700":"bg-green-100 text-green-700"}`}>{c.code}: {c.avg?.toFixed(0)}%</span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+          <AMETable ame={data.ame} />
+          {data.examTypeTrend?.length>0&&(
+            <div className="bg-white rounded-xl shadow p-4">
+              <h3 className="text-sm font-bold text-gray-700 mb-3">📈 Trend Across Exam Types ({academicYear})</h3>
+              <div className="flex items-end gap-4 h-32">
+                {data.examTypeTrend.map((e:any)=>(
+                  <div key={e.exam_type} className="flex-1 flex flex-col items-center justify-end h-full">
+                    <span className="text-xs font-bold text-gray-700 mb-1">{e.avg?.toFixed(1)}%</span>
+                    <div className="w-full bg-indigo-500 rounded-t" style={{height:`${Math.max(e.avg,2)}%`}}></div>
+                    <span className="text-xs text-gray-500 mt-1">{e.exam_type}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="bg-white rounded-xl shadow overflow-hidden">
+              <div className="px-4 py-3 bg-green-50 border-b border-green-200"><h3 className="text-sm font-bold text-green-800">🏆 Toppers</h3></div>
+              <table className="w-full text-xs">
+                <thead><tr className="bg-gray-50 border-b"><th className="px-3 py-2 text-left">Student</th><th className="px-3 py-2 text-right">Avg %</th></tr></thead>
+                <tbody>{data.toppers?.map((s:any,i:number)=>(
+                  <tr key={s.student_id} className={i%2===0?"bg-white":"bg-gray-50"}>
+                    <td className="px-3 py-2">{s.student_name}</td><td className="px-3 py-2 text-right font-bold text-green-700">{s.avg?.toFixed(1)}%</td>
+                  </tr>
+                ))}</tbody>
+              </table>
+            </div>
+            <div className="bg-white rounded-xl shadow overflow-hidden">
+              <div className="px-4 py-3 bg-red-50 border-b border-red-200"><h3 className="text-sm font-bold text-red-800">⚠️ Needs Attention (below 33%)</h3></div>
+              {data.needsAttention?.length===0?(
+                <div className="p-4 text-center text-gray-400 text-sm">No students below the pass threshold 🎉</div>
+              ):(
+                <table className="w-full text-xs">
+                  <thead><tr className="bg-gray-50 border-b"><th className="px-3 py-2 text-left">Student</th><th className="px-3 py-2 text-right">Avg %</th></tr></thead>
+                  <tbody>{data.needsAttention?.map((s:any,i:number)=>(
+                    <tr key={s.student_id} className={i%2===0?"bg-white":"bg-gray-50"}>
+                      <td className="px-3 py-2">{s.student_name}</td><td className="px-3 py-2 text-right font-bold text-red-700">{s.avg?.toFixed(1)}%</td>
+                    </tr>
+                  ))}</tbody>
+                </table>
               )}
             </div>
-          ))}
+          </div>
+          <MarkRangeFilter academicYear={academicYear} examType={examType} grade={grade} section={section} />
         </div>
       )}
       {!loading&&dashTab==="student"&&(
