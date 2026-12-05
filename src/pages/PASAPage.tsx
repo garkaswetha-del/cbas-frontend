@@ -82,7 +82,7 @@ function MarkRangeFilter({ academicYear, examType, grade, section }: { academicY
   );
 }
 
-function AMETable({ ame }: { ame: any }) {
+function AMETable({ ame, title }: { ame: any; title: string }) {
   if (!ame) return null;
   const rows = [
     { ...ame.A, highlight: "bg-red-50" },
@@ -95,7 +95,7 @@ function AMETable({ ame }: { ame: any }) {
   ];
   return (
     <div className="bg-white rounded-xl shadow p-4">
-      <h3 className="text-sm font-bold text-gray-700 mb-3">📊 A/M/E Report ({ame.total} assessed)</h3>
+      <h3 className="text-sm font-bold text-gray-700 mb-3">📊 {title} ({ame.total} {title.includes("Student") ? "students" : "entries"})</h3>
       <table className="w-full text-xs">
         <thead><tr className="bg-gray-50 border-b"><th className="px-3 py-2 text-left">Band</th><th className="px-3 py-2 text-right">No. of Students</th><th className="px-3 py-2 text-right">Percentage</th></tr></thead>
         <tbody>{rows.map((r, i) => (
@@ -106,6 +106,45 @@ function AMETable({ ame }: { ame: any }) {
           </tr>
         ))}</tbody>
       </table>
+    </div>
+  );
+}
+
+function AMESubjectTable({ bands }: { bands: any[] }) {
+  if (!bands?.length) return null;
+  return (
+    <div className="bg-white rounded-xl shadow p-4">
+      <h3 className="text-sm font-bold text-gray-700 mb-3">📊 A/M/E Report — Per Subject</h3>
+      <div className="overflow-x-auto">
+        <table className="w-full text-xs">
+          <thead>
+            <tr className="bg-gray-50 border-b text-gray-600">
+              <th className="px-3 py-2 text-left sticky left-0 bg-gray-50">Subject</th>
+              <th className="px-3 py-2 text-right">A (&lt;33%)</th>
+              <th className="px-3 py-2 text-right">M2</th>
+              <th className="px-3 py-2 text-right">M1</th>
+              <th className="px-3 py-2 text-right font-bold">Total M</th>
+              <th className="px-3 py-2 text-right">E2</th>
+              <th className="px-3 py-2 text-right">E1</th>
+              <th className="px-3 py-2 text-right font-bold">Total E</th>
+            </tr>
+          </thead>
+          <tbody>
+            {bands.map((b, i) => (
+              <tr key={b.subject} className={`border-b border-gray-100 ${i % 2 === 0 ? "bg-white" : "bg-gray-50"}`}>
+                <td className="px-3 py-2 font-medium sticky left-0 bg-inherit">{b.subject}</td>
+                <td className="px-3 py-2 text-right">{b.A.count} <span className="text-gray-400">({b.A.percentage}%)</span></td>
+                <td className="px-3 py-2 text-right">{b.M2.count} <span className="text-gray-400">({b.M2.percentage}%)</span></td>
+                <td className="px-3 py-2 text-right">{b.M1.count} <span className="text-gray-400">({b.M1.percentage}%)</span></td>
+                <td className="px-3 py-2 text-right font-bold">{b.totalM.count} <span className="text-gray-400 font-normal">({b.totalM.percentage}%)</span></td>
+                <td className="px-3 py-2 text-right">{b.E2.count} <span className="text-gray-400">({b.E2.percentage}%)</span></td>
+                <td className="px-3 py-2 text-right">{b.E1.count} <span className="text-gray-400">({b.E1.percentage}%)</span></td>
+                <td className="px-3 py-2 text-right font-bold">{b.totalE.count} <span className="text-gray-400 font-normal">({b.totalE.percentage}%)</span></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
@@ -782,7 +821,8 @@ function PASADashboardTab({ academicYear, allowedGrades }: any) {
               ))}
             </div>
           </div>
-          <AMETable ame={data.ame} />
+          <AMETable ame={data.amePerStudent} title="A/M/E Report — Per Student (Overall Average)" />
+          <AMESubjectTable bands={data.amePerSubject} />
           {data.examTypeTrend?.length>0&&(
             <div className="bg-white rounded-xl shadow p-4">
               <h3 className="text-sm font-bold text-gray-700 mb-3">📈 Trend Across Exam Types ({academicYear})</h3>
@@ -871,7 +911,8 @@ function PASADashboardTab({ academicYear, allowedGrades }: any) {
               ))}
             </div>
           </div>
-          <AMETable ame={data.ame} />
+          <AMETable ame={data.amePerStudent} title="A/M/E Report — Per Student (Overall Average)" />
+          <AMESubjectTable bands={data.amePerSubject} />
           {data.examTypeTrend?.length>0&&(
             <div className="bg-white rounded-xl shadow p-4">
               <h3 className="text-sm font-bold text-gray-700 mb-3">📈 Trend Across Exam Types ({academicYear})</h3>
@@ -970,7 +1011,8 @@ function PASADashboardTab({ academicYear, allowedGrades }: any) {
               </div>
             ))}
           </div>
-          <AMETable ame={data.ame} />
+          <AMETable ame={data.amePerStudent} title="A/M/E Report — Per Student (Overall Average)" />
+          <AMESubjectTable bands={data.amePerSubject} />
           {data.examTypeTrend?.length>0&&(
             <div className="bg-white rounded-xl shadow p-4">
               <h3 className="text-sm font-bold text-gray-700 mb-3">📈 Trend Across Exam Types ({academicYear})</h3>
