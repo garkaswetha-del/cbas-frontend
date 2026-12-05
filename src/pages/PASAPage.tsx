@@ -15,7 +15,7 @@ function getBand(pct: number) {
   return { label: "D", color: "text-red-700 bg-red-100" };
 }
 
-function KPICard({ label, value, color }: any) {
+export function KPICard({ label, value, color }: any) {
   return (
     <div className={`bg-white rounded-xl shadow p-4 border-l-4 ${color}`}>
       <p className="text-xs text-gray-500">{label}</p>
@@ -27,7 +27,7 @@ function KPICard({ label, value, color }: any) {
 // Lets the user type any min-max % range (e.g. 85-90, or the overlapping ranges
 // a school report might ask for like 90-95 AND 90-100) and see how many students
 // landed in it, instead of us guessing fixed buckets up front.
-function MarkRangeFilter({ academicYear, examType, grade, section }: { academicYear: string; examType?: string; grade?: string; section?: string }) {
+export function MarkRangeFilter({ academicYear, examType, grade, section }: { academicYear: string; examType?: string; grade?: string; section?: string }) {
   const [min, setMin] = useState("0");
   const [max, setMax] = useState("100");
   const [result, setResult] = useState<any>(null);
@@ -82,7 +82,7 @@ function MarkRangeFilter({ academicYear, examType, grade, section }: { academicY
   );
 }
 
-function AMETable({ ame, title }: { ame: any; title: string }) {
+export function AMETable({ ame, title }: { ame: any; title: string }) {
   if (!ame) return null;
   const rows = [
     { ...ame.A, highlight: "bg-red-50" },
@@ -110,7 +110,7 @@ function AMETable({ ame, title }: { ame: any; title: string }) {
   );
 }
 
-function AMESubjectTable({ bands }: { bands: any[] }) {
+export function AMESubjectTable({ bands }: { bands: any[] }) {
   if (!bands?.length) return null;
   return (
     <div className="bg-white rounded-xl shadow p-4">

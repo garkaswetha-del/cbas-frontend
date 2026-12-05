@@ -6,6 +6,7 @@ import PromotionWizard from "../components/PromotionWizard";
 import AcademicCalendarPage from "./AcademicCalendarPage";
 import { TeacherSOW } from "./SOWPage";
 import LPTabsPage from "./LPTabsPage";
+import { KPICard, AMETable, AMESubjectTable, MarkRangeFilter } from "./PASAPage";
 import {
   LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid,
   Tooltip, Legend, ResponsiveContainer, Cell,
@@ -1184,18 +1185,72 @@ function StudentAnalysisView({ students, subjects, baselineData, activitiesData,
             <div className="space-y-4">
               {/* Summary cards */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                {[
-                  { label: "Students", value: examData.total_students || students.length, color: "border-indigo-500" },
-                  { label: "Section Avg", value: fmtPct(n(examData.section_avg)), color: "border-green-500" },
-                  { label: "Subjects", value: subjects?.length || examData.subjects?.length || "—", color: "border-blue-500" },
-                  { label: "Exam", value: selectedExam, color: "border-orange-500" },
-                ].map(s => (
-                  <div key={s.label} className={`bg-white rounded-xl shadow p-4 border-l-4 ${s.color}`}>
-                    <p className="text-xs text-gray-500">{s.label}</p>
-                    <p className="text-lg font-bold text-gray-800">{s.value}</p>
-                  </div>
-                ))}
+                <KPICard label="Students" value={examData.total_students || students.length} color="border-indigo-500" />
+                <KPICard label="Section Avg" value={fmtPct(n(examData.section_avg))} color="border-green-500" />
+                <KPICard label="Pass Rate (≥33%)" value={`${examData.pass_rate ?? "—"}%`} color="border-blue-500" />
+                <KPICard label="Exam" value={selectedExam} color="border-orange-500" />
               </div>
+
+              {/* Strongest / weakest subject for this section */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="bg-white rounded-xl shadow p-4 flex items-center justify-between">
+                  <div><p className="text-xs text-gray-500">🏆 Strongest Subject</p><p className="text-lg font-bold text-green-700">{examData.strongest_subject?.subject}</p></div>
+                  <p className="text-xl font-bold text-green-700">{examData.strongest_subject?.avg?.toFixed?.(1)}%</p>
+                </div>
+                <div className="bg-white rounded-xl shadow p-4 flex items-center justify-between">
+                  <div><p className="text-xs text-gray-500">⚠️ Weakest Subject (suggested focus)</p><p className="text-lg font-bold text-red-700">{examData.weakest_subject?.subject}</p></div>
+                  <p className="text-xl font-bold text-red-700">{examData.weakest_subject?.avg?.toFixed?.(1)}%</p>
+                </div>
+              </div>
+
+              <AMETable ame={examData.amePerStudent} title="A/M/E Report — Per Student (Overall Average)" />
+              <AMESubjectTable bands={examData.amePerSubject} />
+
+              {examData.examTypeTrend?.length > 0 && (
+                <div className="bg-white rounded-xl shadow p-4">
+                  <h3 className="text-sm font-bold text-gray-700 mb-3">📈 Trend Across Exam Types ({academicYear})</h3>
+                  <div className="flex items-end gap-4 h-32">
+                    {examData.examTypeTrend.map((e: any) => (
+                      <div key={e.exam_type} className="flex-1 flex flex-col items-center justify-end h-full">
+                        <span className="text-xs font-bold text-gray-700 mb-1">{e.avg?.toFixed(1)}%</span>
+                        <div className="w-full bg-indigo-500 rounded-t" style={{ height: `${Math.max(e.avg, 2)}%` }}></div>
+                        <span className="text-xs text-gray-500 mt-1">{e.exam_type}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="bg-white rounded-xl shadow overflow-hidden">
+                  <div className="px-4 py-3 bg-green-50 border-b border-green-200"><h3 className="text-sm font-bold text-green-800">🏆 Toppers</h3></div>
+                  <table className="w-full text-xs">
+                    <thead><tr className="bg-gray-50 border-b"><th className="px-3 py-2 text-left">Student</th><th className="px-3 py-2 text-right">Avg %</th></tr></thead>
+                    <tbody>{examData.toppers?.map((s: any, i: number) => (
+                      <tr key={s.student_id} className={i % 2 === 0 ? "bg-white" : "bg-gray-50"}>
+                        <td className="px-3 py-2">{s.student_name}</td><td className="px-3 py-2 text-right font-bold text-green-700">{s.avg?.toFixed(1)}%</td>
+                      </tr>
+                    ))}</tbody>
+                  </table>
+                </div>
+                <div className="bg-white rounded-xl shadow overflow-hidden">
+                  <div className="px-4 py-3 bg-red-50 border-b border-red-200"><h3 className="text-sm font-bold text-red-800">⚠️ Needs Attention (below 33%)</h3></div>
+                  {examData.needsAttention?.length === 0 ? (
+                    <div className="p-4 text-center text-gray-400 text-sm">No students below the pass threshold 🎉</div>
+                  ) : (
+                    <table className="w-full text-xs">
+                      <thead><tr className="bg-gray-50 border-b"><th className="px-3 py-2 text-left">Student</th><th className="px-3 py-2 text-right">Avg %</th></tr></thead>
+                      <tbody>{examData.needsAttention?.map((s: any, i: number) => (
+                        <tr key={s.student_id} className={i % 2 === 0 ? "bg-white" : "bg-gray-50"}>
+                          <td className="px-3 py-2">{s.student_name}</td><td className="px-3 py-2 text-right font-bold text-red-700">{s.avg?.toFixed(1)}%</td>
+                        </tr>
+                      ))}</tbody>
+                    </table>
+                  )}
+                </div>
+              </div>
+
+              <MarkRangeFilter academicYear={academicYear} examType={selectedExam} grade={grade} section={section} />
 
               {/* Advancing / Retracting */}
               {(examData.advancing?.length > 0 || examData.retracting?.length > 0) && (
