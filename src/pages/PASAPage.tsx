@@ -868,6 +868,46 @@ function PASADashboardTab({ academicYear, allowedGrades }: any) {
               </table>
             </div>
           )}
+          {data.subjectDifficultyByGrade?.length>0&&(
+            <div className="bg-white rounded-xl shadow p-4">
+              <h3 className="text-sm font-bold text-gray-700 mb-3">🧩 Subject Difficulty Across Grades</h3>
+              <p className="text-xs text-gray-400 mb-3">Is a subject weak everywhere, or just in specific grades? Rows flagged red are weak (&lt;60%) in every grade that has data.</p>
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs">
+                  <thead>
+                    <tr className="bg-gray-50 border-b text-gray-600">
+                      <th className="px-3 py-2 text-left sticky left-0 bg-gray-50">Subject</th>
+                      {data.gradeSummary?.map((g:any)=>(<th key={g.grade} className="px-3 py-2 text-right whitespace-nowrap">{g.grade}</th>))}
+                      <th className="px-3 py-2 text-right font-bold">Overall</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.subjectDifficultyByGrade.map((s:any,i:number)=>(
+                      <tr key={s.subject} className={`border-b border-gray-100 ${s.weakEverywhere?"bg-red-50":i%2===0?"bg-white":"bg-gray-50"}`}>
+                        <td className="px-3 py-2 font-medium sticky left-0 bg-inherit">{s.subject}{s.weakEverywhere&&<span className="ml-1 text-red-600">⚠️</span>}</td>
+                        {data.gradeSummary?.map((g:any)=>{
+                          const cell = s.gradeAvgs.find((ga:any)=>ga.grade===g.grade);
+                          return <td key={g.grade} className="px-3 py-2 text-right">{cell?`${cell.avg.toFixed(1)}%`:<span className="text-gray-300">—</span>}</td>;
+                        })}
+                        <td className="px-3 py-2 text-right font-bold">{s.overallAvg?.toFixed(1)}%</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+          <div className="bg-white rounded-xl shadow p-4">
+            <h3 className="text-sm font-bold text-gray-700 mb-3">🔗 FA vs SA Correlation</h3>
+            {data.faVsSaCorrelation?.note?(
+              <p className="text-sm text-gray-400">{data.faVsSaCorrelation.note}</p>
+            ):(
+              <div className="flex items-center gap-4">
+                <p className="text-3xl font-bold text-indigo-700">{data.faVsSaCorrelation?.correlation}</p>
+                <p className="text-xs text-gray-500">Pearson correlation between each student's average Formative (FA) score and average Summative (SA) score, across {data.faVsSaCorrelation?.students_with_both} students with both. Closer to 1 = formative performance strongly predicts summative performance.</p>
+              </div>
+            )}
+          </div>
           <MarkRangeFilter academicYear={academicYear} examType={examType} />
         </div>
       )}
@@ -970,6 +1010,24 @@ function PASADashboardTab({ academicYear, allowedGrades }: any) {
                 </table>
               )}
             </div>
+          </div>
+          <div className="bg-white rounded-xl shadow p-4">
+            <h3 className="text-sm font-bold text-gray-700 mb-3">📊 Most Improved Section ({examType || "select an exam type"})</h3>
+            {data.mostImprovedNote?(
+              <p className="text-sm text-gray-400">{data.mostImprovedNote}</p>
+            ):(
+              <table className="w-full text-xs">
+                <thead><tr className="bg-gray-50 border-b"><th className="px-3 py-2 text-left">Section</th><th className="px-3 py-2 text-right">Previous Exam</th><th className="px-3 py-2 text-right">{examType}</th><th className="px-3 py-2 text-right">Change</th></tr></thead>
+                <tbody>{data.mostImprovedSections?.map((s:any,i:number)=>(
+                  <tr key={s.section} className={i===0?"bg-green-50 font-bold":i%2===0?"bg-white":"bg-gray-50"}>
+                    <td className="px-3 py-2">{i===0&&"🏆 "}{s.section}</td>
+                    <td className="px-3 py-2 text-right text-gray-500">{s.previous_avg}%</td>
+                    <td className="px-3 py-2 text-right">{s.current_avg}%</td>
+                    <td className={`px-3 py-2 text-right font-bold ${s.delta>=0?"text-green-700":"text-red-700"}`}>{s.delta>=0?"▲":"▼"} {Math.abs(s.delta)}%</td>
+                  </tr>
+                ))}</tbody>
+              </table>
+            )}
           </div>
           <MarkRangeFilter academicYear={academicYear} examType={examType} grade={grade} />
         </div>
