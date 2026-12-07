@@ -738,7 +738,7 @@ function PASADashboardTab({ academicYear, allowedGrades }: any) {
     setLoading(true);setData(null);
     try{
       const et=examType?`&exam_type=${examType}`:"";
-      if(dashTab==="school"){const r=await axios.get(`${API}/pasa/dashboard/school?academic_year=${academicYear}${et}`);setData(r.data);}
+      if(dashTab==="school"){const gf=allowedGrades?.length?`&grades=${encodeURIComponent(allowedGrades.join(","))}`:"";const r=await axios.get(`${API}/pasa/dashboard/school?academic_year=${academicYear}${et}${gf}`);setData(r.data);}
       else if(dashTab==="grade"&&grade){const r=await axios.get(`${API}/pasa/dashboard/grade/${encodeURIComponent(grade)}?academic_year=${academicYear}${et}`);setData(r.data);}
       else if(dashTab==="section"&&grade&&section){const r=await axios.get(`${API}/pasa/dashboard/section?grade=${encodeURIComponent(grade)}&section=${encodeURIComponent(section)}&academic_year=${academicYear}${et}`);setData(r.data);}
       else if(dashTab==="student"){} // handled by StudentDashboard component
@@ -775,6 +775,15 @@ function PASADashboardTab({ academicYear, allowedGrades }: any) {
       {loading&&<div className="bg-white rounded-xl shadow p-8 text-center"><div className="inline-block w-6 h-6 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin mb-2"></div><p className="text-sm text-gray-400">Loading...</p></div>}
       {!loading&&dashTab==="school"&&data&&(
         <div className="space-y-4">
+          {data.scoped_to_grades?.length>0?(
+            <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-3 text-sm text-indigo-800">
+              📍 Showing <span className="font-bold">your stage only</span>: {data.scoped_to_grades.join(", ")}
+            </div>
+          ):(
+            <div className="bg-gray-50 border border-gray-200 rounded-xl p-3 text-sm text-gray-600">
+              🏫 Showing the <span className="font-bold">whole school</span>, every grade
+            </div>
+          )}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <KPICard label="Overall Average" value={`${data.overall_avg?.toFixed?.(1) ?? data.overall_avg}%`} color="border-indigo-500" />
             <KPICard label="Pass Rate (≥33%)" value={`${data.pass_rate}%`} color="border-green-500" />
