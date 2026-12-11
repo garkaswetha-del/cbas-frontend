@@ -16,6 +16,17 @@ function pick(row: any, ...candidates: string[]) {
 function fmtMoney(n: any) { return n === null || n === undefined || n === "" ? "—" : `₹${Number(n).toLocaleString("en-IN")}`; }
 function fmtDate(d: any) { return d ? new Date(d).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—"; }
 
+// Shared across Applications / Hiring Process / Induction — uploaded once at application
+// stage, shown wherever a candidate's name appears through the rest of hiring.
+function Avatar({ src, name }: { src?: string; name?: string }) {
+  if (src) return <img src={src} alt={name || ""} className="w-6 h-6 rounded-full object-cover border border-gray-200 inline-block align-middle mr-1.5" />;
+  return (
+    <span className="w-6 h-6 rounded-full bg-gray-200 text-gray-500 text-[10px] font-bold inline-flex items-center justify-center align-middle mr-1.5">
+      {(name || "?").trim().charAt(0).toUpperCase()}
+    </span>
+  );
+}
+
 const STAGE_LABELS: Record<string, string> = {
   applied: "Applied", shortlisted: "Shortlisted", interview_scheduled: "Interview Scheduled",
   interviewed: "Interviewed", selected: "Selected", rejected: "Rejected", hired: "Hired",
@@ -143,7 +154,7 @@ function DrillModal({ drill, onClose }: { drill: { title: string; kind: "applica
               <tbody>
                 {drill.rows.map((a: any) => (
                   <tr key={a.id} className="border-b border-gray-100">
-                    <td className="px-3 py-2 font-medium text-gray-800">{a.name || "—"}</td>
+                    <td className="px-3 py-2 font-medium text-gray-800"><Avatar src={a.photo} name={a.name} />{a.name || "—"}</td>
                     <td className="px-3 py-2">{a.branch || "—"}</td>
                     <td className="px-3 py-2">{a.subject_applied_for || "—"}</td>
                     <td className="px-3 py-2">{(a.school_stage && a.school_stage.length) ? a.school_stage.join(", ") : "—"}</td>
@@ -371,6 +382,7 @@ function ApplicationsTab() {
   const [form, setForm] = useState<any>(EMPTY_FORM);
   const [resumeFile, setResumeFile] = useState<string>("");
   const [resumeFileName, setResumeFileName] = useState("");
+  const [photoFile, setPhotoFile] = useState<string>("");
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -431,8 +443,8 @@ function ApplicationsTab() {
   const saveEdit = async () => {
     if (!editing) return;
     setSavingEdit(true);
-    const { id, name, email, contact_no, locality, qualification, experience_years, subject_applied_for, school_stage, branch, batch_id } = editing;
-    const payload = { name, email, contact_no, locality, qualification, experience_years, subject_applied_for, school_stage, branch, batch_id: batch_id || null };
+    const { id, name, email, contact_no, locality, qualification, experience_years, subject_applied_for, school_stage, branch, batch_id, photo } = editing;
+    const payload = { name, email, contact_no, locality, qualification, experience_years, subject_applied_for, school_stage, branch, batch_id: batch_id || null, photo };
     try {
       const r = await axios.patch(`${API}/hr/applicants/${id}`, payload);
       setApplicants(prev => prev.map(x => x.id === id ? { ...x, ...r.data } : x));
@@ -476,13 +488,20 @@ function ApplicationsTab() {
     reader.readAsDataURL(file);
   };
 
+  const handlePhotoFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]; if (!file) return;
+    const reader = new FileReader();
+    reader.onload = ev => setPhotoFile(ev.target?.result as string);
+    reader.readAsDataURL(file);
+  };
+
   const saveNew = async () => {
     if (!form.name) { setMessage("❌ Name is required"); return; }
     setSaving(true);
     try {
-      await axios.post(`${API}/hr/applicants`, { ...form, resume_file: resumeFile || undefined });
+      await axios.post(`${API}/hr/applicants`, { ...form, resume_file: resumeFile || undefined, photo: photoFile || undefined });
       setMessage("✅ Applicant added");
-      setForm(EMPTY_FORM); setResumeFile(""); setResumeFileName(""); setShowAdd(false);
+      setForm(EMPTY_FORM); setResumeFile(""); setResumeFileName(""); setPhotoFile(""); setShowAdd(false);
       load();
     } catch { setMessage("❌ Error saving applicant"); }
     setSaving(false);
@@ -659,6 +678,13 @@ function ApplicationsTab() {
               <input ref={fileRef} type="file" accept=".pdf,.doc,.docx" onChange={handleResumeFile} className="text-xs" />
               {resumeFileName && <p className="text-xs text-gray-400 mt-1">{resumeFileName}</p>}
             </div>
+            <div>
+              <label className="text-xs text-gray-500 block mb-1">Photo (optional — shown throughout hiring)</label>
+              <div className="flex items-center gap-2">
+                <input type="file" accept="image/*" onChange={handlePhotoFile} className="text-xs" />
+                {photoFile && <img src={photoFile} alt="Preview" className="w-8 h-8 rounded-full object-cover border border-gray-200" />}
+              </div>
+            </div>
           </div>
           <p className="text-xs text-gray-400 mt-2">Leave anything blank if it's not on the resume — nothing here is required except name.</p>
           <button onClick={saveNew} disabled={saving} className="mt-3 px-4 py-1.5 bg-indigo-600 text-white text-xs rounded-lg hover:bg-indigo-700 disabled:opacity-50 font-semibold">
@@ -699,7 +725,7 @@ function ApplicationsTab() {
                     <td className="px-3 py-2 text-center">
                       <input type="checkbox" checked={selected.has(a.id)} onChange={() => toggleSelect(a.id)} className="w-4 h-4 accent-red-600" />
                     </td>
-                    <td className="px-3 py-2 font-medium text-gray-800 cursor-pointer" onClick={() => setExpanded(expanded === a.id ? null : a.id)}>{a.name || "—"}</td>
+                    <td className="px-3 py-2 font-medium text-gray-800 cursor-pointer" onClick={() => setExpanded(expanded === a.id ? null : a.id)}><Avatar src={a.photo} name={a.name} />{a.name || "—"}</td>
                     <td className="px-3 py-2 cursor-pointer" onClick={() => setExpanded(expanded === a.id ? null : a.id)}>{a.branch || "—"}</td>
                     <td className="px-3 py-2 cursor-pointer" onClick={() => setExpanded(expanded === a.id ? null : a.id)}>{a.subject_applied_for || "—"}</td>
                     <td className="px-3 py-2 cursor-pointer" onClick={() => setExpanded(expanded === a.id ? null : a.id)}>{(a.school_stage && a.school_stage.length) ? a.school_stage.join(", ") : "—"}</td>
@@ -810,6 +836,18 @@ function ApplicationsTab() {
                   <option value="">— Unassigned —</option>
                   {batches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
                 </select>
+              </div>
+              <div>
+                <label className="text-xs text-gray-500 block mb-1">Photo</label>
+                <div className="flex items-center gap-2">
+                  {editing.photo && <img src={editing.photo} alt="" className="w-8 h-8 rounded-full object-cover border border-gray-200" />}
+                  <input type="file" accept="image/*" onChange={e => {
+                    const file = e.target.files?.[0]; if (!file) return;
+                    const reader = new FileReader();
+                    reader.onload = ev => setEditing((f: any) => ({ ...f, photo: ev.target?.result as string }));
+                    reader.readAsDataURL(file);
+                  }} className="text-xs" />
+                </div>
               </div>
               <div className="col-span-2">
                 <label className="text-xs text-gray-500 block mb-1">Stage(s) Applying For</label>
@@ -1299,6 +1337,7 @@ function HiringProcessTab() {
                 {scoreboard.map(({ applicant: a, interview: iv }, idx) => (
                   <tr key={a.id} className={`border-b border-gray-100 ${idx === 0 && totalScore(iv) > 0 ? "bg-green-50/50" : ""}`}>
                     <td className="px-3 py-2 font-medium text-gray-800 whitespace-nowrap">
+                      <Avatar src={a.photo} name={a.name} />
                       {a.name || "—"}
                       {idx === 0 && totalScore(iv) > 0 && <span className="ml-1" title="Highest score in this comparison">🏆</span>}
                     </td>
@@ -1368,7 +1407,7 @@ function HiringProcessTab() {
                 return (
                   <Fragment key={a.id}>
                     <tr className="border-b border-gray-100 hover:bg-gray-50 cursor-pointer" onClick={() => setExpanded(expanded === a.id ? null : a.id)}>
-                      <td className="px-3 py-2 font-medium text-gray-800">{a.name || "—"}</td>
+                      <td className="px-3 py-2 font-medium text-gray-800"><Avatar src={a.photo} name={a.name} />{a.name || "—"}</td>
                       <td className="px-3 py-2">{a.subject_applied_for || "—"}</td>
                       <td className="px-3 py-2">{(a.school_stage && a.school_stage.length) ? a.school_stage.join(", ") : "—"}</td>
                       <td className="px-3 py-2">{a.qualification || "—"}</td>
@@ -1527,6 +1566,7 @@ function InductionAdminTab() {
   const [videos, setVideos] = useState<any[]>([]);
   const [overview, setOverview] = useState<any[]>([]);
   const [users, setUsers] = useState<any[]>([]);
+  const [applicants, setApplicants] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [showAddVideo, setShowAddVideo] = useState(false);
   const [videoForm, setVideoForm] = useState({ title: "", description: "", video_url: "", duration_seconds: "", due_days: "" });
@@ -1535,18 +1575,21 @@ function InductionAdminTab() {
   const load = async () => {
     setLoading(true);
     try {
-      const [v, o, u] = await Promise.all([
+      const [v, o, u, ap] = await Promise.all([
         axios.get(`${API}/hr/induction/videos`),
         axios.get(`${API}/hr/induction/overview`),
         axios.get(`${API}/users`),
+        axios.get(`${API}/hr/applicants`),
       ]);
       setVideos(v.data || []);
       setOverview(o.data || []);
       setUsers(u.data || []);
-    } catch { setVideos([]); setOverview([]); setUsers([]); }
+      setApplicants(ap.data || []);
+    } catch { setVideos([]); setOverview([]); setUsers([]); setApplicants([]); }
     setLoading(false);
   };
   useEffect(() => { load(); }, []);
+  const photoForUser = (userId: string) => applicants.find((a: any) => a.user_id === userId)?.photo;
 
   const addVideo = async () => {
     if (!videoForm.title || !videoForm.video_url) { setMessage("❌ Title and video URL are required"); return; }
@@ -1655,7 +1698,7 @@ function InductionAdminTab() {
                 const allDone = done === rows.length;
                 return (
                   <tr key={userId} className="border-b border-gray-100">
-                    <td className="px-3 py-2 font-medium text-gray-800">{nameFor(userId)}</td>
+                    <td className="px-3 py-2 font-medium text-gray-800"><Avatar src={photoForUser(userId)} name={nameFor(userId)} />{nameFor(userId)}</td>
                     <td className="px-3 py-2">
                       <div className="flex flex-wrap gap-1">
                         {rows.map((r: any) => (
