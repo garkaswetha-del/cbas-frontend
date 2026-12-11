@@ -197,26 +197,35 @@ function DrillModal({ drill, onClose }: { drill: { title: string; kind: "applica
 
 function DashboardTab() {
   const [summary, setSummary] = useState<any>(null);
-  const [applicants, setApplicants] = useState<any[]>([]);
-  const [interviews, setInterviews] = useState<any[]>([]);
+  const [allApplicants, setAllApplicants] = useState<any[]>([]);
+  const [allInterviews, setAllInterviews] = useState<any[]>([]);
+  const [batches, setBatches] = useState<any[]>([]);
+  const [batchFilter, setBatchFilter] = useState("");
   const [loading, setLoading] = useState(true);
   const [drill, setDrill] = useState<{ title: string; kind: "applicants" | "interviews"; rows: any[] } | null>(null);
 
   const load = async () => {
     setLoading(true);
     try {
-      const [s, a, i] = await Promise.all([
-        axios.get(`${API}/hr/dashboard/summary`),
+      const [s, a, i, b] = await Promise.all([
+        axios.get(`${API}/hr/dashboard/summary`, { params: { batch_id: batchFilter || undefined } }),
         axios.get(`${API}/hr/applicants`),
         axios.get(`${API}/hr/interviews`),
+        axios.get(`${API}/hr/batches`),
       ]);
       setSummary(s.data);
-      setApplicants(a.data || []);
-      setInterviews(i.data || []);
+      setAllApplicants(a.data || []);
+      setAllInterviews(i.data || []);
+      setBatches(b.data || []);
     } catch { setSummary(null); }
     setLoading(false);
   };
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load(); }, [batchFilter]);
+
+  // The matrix + drill-downs below use the raw lists — scope them to the selected batch too
+  const applicants = batchFilter ? allApplicants.filter(a => a.batch_id === batchFilter) : allApplicants;
+  const applicantIds = new Set(applicants.map(a => a.id));
+  const interviews = batchFilter ? allInterviews.filter(i => applicantIds.has(i.applicant_id)) : allInterviews;
 
   if (loading) return <div className="p-8 text-center text-gray-400 text-sm">Loading…</div>;
   if (!summary) return <div className="p-8 text-center text-gray-400 text-sm">Couldn't load dashboard data</div>;
@@ -252,6 +261,15 @@ function DashboardTab() {
 
   return (
     <div className="space-y-4">
+      <div className="bg-white rounded-xl shadow border border-gray-200 p-3 flex items-center gap-3">
+        <label className="text-xs text-gray-500">Batch</label>
+        <select value={batchFilter} onChange={e => setBatchFilter(e.target.value)} className="border border-gray-300 rounded px-2 py-1.5 text-sm">
+          <option value="">All Batches</option>
+          {batches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
+        </select>
+        {batchFilter && <span className="text-xs text-gray-400">Showing {applicants.length} candidate(s) in this batch</span>}
+      </div>
+
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-3">
         <StatCard label="Total Applicants" value={summary.totalApplicants} color="text-gray-800" onClick={() => showApplicants("All Applicants", applicants)} />
         <StatCard label="Shortlisted" value={summary.shortlisted} color="text-blue-600" onClick={() => showApplicants("Shortlisted", applicants.filter(a => a.is_shortlisted))} />
