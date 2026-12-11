@@ -26,7 +26,7 @@ const STAGE_COLORS: Record<string, string> = {
   selected: "bg-green-100 text-green-700", rejected: "bg-red-100 text-red-700", hired: "bg-emerald-100 text-emerald-700",
 };
 
-type HiringSubTab = "dashboard" | "applications" | "process" | "induction";
+type HiringSubTab = "dashboard" | "applications" | "process" | "induction" | "batches";
 
 export default function HRPage() {
   const [hiringSubTab, setHiringSubTab] = useState<HiringSubTab>("dashboard");
@@ -36,6 +36,7 @@ export default function HRPage() {
     { id: "applications", label: "Applications" },
     { id: "process", label: "Hiring Process" },
     { id: "induction", label: "Induction" },
+    { id: "batches", label: "Batches" },
   ];
 
   return (
@@ -63,6 +64,7 @@ export default function HRPage() {
       {hiringSubTab === "applications" && <ApplicationsTab />}
       {hiringSubTab === "process" && <HiringProcessTab />}
       {hiringSubTab === "induction" && <InductionAdminTab />}
+      {hiringSubTab === "batches" && <BatchesTab />}
     </div>
   );
 }
@@ -363,6 +365,7 @@ function ApplicationsTab() {
   const [viewingResume, setViewingResume] = useState<{ name: string; url: string } | null>(null);
   const [editing, setEditing] = useState<any | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
+  const [batches, setBatches] = useState<any[]>([]);
 
   const load = async () => {
     setLoading(true);
@@ -372,6 +375,8 @@ function ApplicationsTab() {
     } catch { setApplicants([]); }
     setLoading(false);
   };
+  useEffect(() => { axios.get(`${API}/hr/batches`).then(r => setBatches(r.data || [])).catch(() => {}); }, []);
+  const batchName = (id: string) => batches.find(b => b.id === id)?.name || "";
 
   // Debounced so typing in the search box doesn't refetch (and flash the table) on every keystroke
   useEffect(() => {
@@ -408,8 +413,8 @@ function ApplicationsTab() {
   const saveEdit = async () => {
     if (!editing) return;
     setSavingEdit(true);
-    const { id, name, email, contact_no, locality, qualification, experience_years, subject_applied_for, school_stage, branch } = editing;
-    const payload = { name, email, contact_no, locality, qualification, experience_years, subject_applied_for, school_stage, branch };
+    const { id, name, email, contact_no, locality, qualification, experience_years, subject_applied_for, school_stage, branch, batch_id } = editing;
+    const payload = { name, email, contact_no, locality, qualification, experience_years, subject_applied_for, school_stage, branch, batch_id: batch_id || null };
     try {
       const r = await axios.patch(`${API}/hr/applicants/${id}`, payload);
       setApplicants(prev => prev.map(x => x.id === id ? { ...x, ...r.data } : x));
@@ -780,6 +785,14 @@ function ApplicationsTab() {
                   <option value="KR Nagar">KR Nagar</option>
                 </select>
               </div>
+              <div>
+                <label className="text-xs text-gray-500 block mb-1">Interview Batch</label>
+                <select value={editing.batch_id || ""} onChange={e => setEditing((f: any) => ({ ...f, batch_id: e.target.value }))}
+                  className="border border-gray-300 rounded px-2 py-1.5 text-xs w-full">
+                  <option value="">— Unassigned —</option>
+                  {batches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
+                </select>
+              </div>
               <div className="col-span-2">
                 <label className="text-xs text-gray-500 block mb-1">Stage(s) Applying For</label>
                 <div className="flex flex-wrap gap-2 border border-gray-300 rounded px-2 py-1.5">
@@ -877,6 +890,7 @@ function roundNeedingSchedule(step: string): "written" | "oral" | "demo" | null 
 function HiringProcessTab() {
   const [applicants, setApplicants] = useState<any[]>([]);
   const [interviews, setInterviews] = useState<any[]>([]);
+  const [batches, setBatches] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -930,8 +944,10 @@ function HiringProcessTab() {
     setLoading(false);
   };
   useEffect(() => { load(); }, []);
+  useEffect(() => { axios.get(`${API}/hr/batches`).then(r => setBatches(r.data || [])).catch(() => {}); }, []);
 
   const interviewFor = (applicantId: string) => interviews.find((i: any) => i.applicant_id === applicantId);
+  const batchFor = (applicant: any) => batches.find((b: any) => b.id === applicant.batch_id);
 
   const rows = applicants.map(a => ({ applicant: a, interview: interviewFor(a.id) }));
   const filtered = rows.filter(({ applicant: a, interview: iv }) => {
@@ -954,7 +970,12 @@ function HiringProcessTab() {
   const fieldFor = (a: any, iv: any, round: Round) => {
     const key = `${a.id}__${round}`;
     if (schedForm[key]) return schedForm[key];
-    return { date: iv?.[`${round}_date`]?.slice(0, 10) || "", time: iv?.[`${round}_time`] || "", interviewer: iv?.[`${round}_interviewer`] || "" };
+    const batchInterviewer = batchFor(a)?.[`${round}_interviewer`] || "";
+    return {
+      date: iv?.[`${round}_date`]?.slice(0, 10) || "",
+      time: iv?.[`${round}_time`] || "",
+      interviewer: iv?.[`${round}_interviewer`] || batchInterviewer,
+    };
   };
   const setField = (a: any, iv: any, round: Round, key: "date" | "time" | "interviewer", value: string) => {
     const k = `${a.id}__${round}`;
@@ -1634,6 +1655,154 @@ function InductionAdminTab() {
                   </tr>
                 );
               })}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────
+// BATCHES — group candidates for interviewing; set a default interviewer
+// per round once per batch instead of retyping it for every candidate.
+// ─────────────────────────────────────────────────────────────────
+const emptyBatchForm = { name: "", start_date: "", end_date: "", written_interviewer: "", oral_interviewer: "", demo_interviewer: "" };
+
+function BatchesTab() {
+  const [batches, setBatches] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [form, setForm] = useState(emptyBatchForm);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState("");
+
+  const load = async () => {
+    setLoading(true);
+    try { setBatches((await axios.get(`${API}/hr/batches`)).data || []); } catch { setBatches([]); }
+    setLoading(false);
+  };
+  useEffect(() => { load(); }, []);
+
+  const startEdit = (b: any) => {
+    setEditingId(b.id);
+    setForm({
+      name: b.name || "", start_date: b.start_date?.slice(0, 10) || "", end_date: b.end_date?.slice(0, 10) || "",
+      written_interviewer: b.written_interviewer || "", oral_interviewer: b.oral_interviewer || "", demo_interviewer: b.demo_interviewer || "",
+    });
+  };
+  const cancelEdit = () => { setEditingId(null); setForm(emptyBatchForm); };
+
+  const save = async () => {
+    if (!form.name.trim()) { setMessage("❌ Batch name is required"); setTimeout(() => setMessage(""), 3000); return; }
+    setSaving(true);
+    try {
+      if (editingId) await axios.patch(`${API}/hr/batches/${editingId}`, form);
+      else await axios.post(`${API}/hr/batches`, form);
+      setMessage(`✅ Batch ${editingId ? "updated" : "created"}`);
+      cancelEdit();
+      load();
+    } catch { setMessage("❌ Error saving batch"); }
+    setSaving(false);
+    setTimeout(() => setMessage(""), 3000);
+  };
+
+  const remove = async (id: string) => {
+    if (!confirm("Delete this batch? Candidates assigned to it will just become unassigned, nothing else is affected.")) return;
+    try { await axios.delete(`${API}/hr/batches/${id}`); load(); } catch {}
+  };
+
+  return (
+    <div className="space-y-4">
+      {message && (
+        <div className={`px-4 py-2 rounded text-sm border ${message.startsWith("✅") ? "bg-green-50 border-green-300 text-green-800" : "bg-red-50 border-red-300 text-red-800"}`}>
+          {message}
+        </div>
+      )}
+
+      <div className="bg-white rounded-xl shadow border border-gray-200 p-4">
+        <h3 className="text-sm font-bold text-gray-700 mb-3">{editingId ? "Edit Batch" : "Create Batch"}</h3>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-3">
+          <div>
+            <label className="text-xs text-gray-500 block mb-1">Batch Name</label>
+            <input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} placeholder="e.g. Batch 1 — Dec Week 1"
+              className="border border-gray-300 rounded px-2 py-1.5 text-sm w-full" />
+          </div>
+          <div>
+            <label className="text-xs text-gray-500 block mb-1">Start Date</label>
+            <input type="date" value={form.start_date} onChange={e => setForm(f => ({ ...f, start_date: e.target.value }))}
+              className="border border-gray-300 rounded px-2 py-1.5 text-sm w-full" />
+          </div>
+          <div>
+            <label className="text-xs text-gray-500 block mb-1">End Date</label>
+            <input type="date" value={form.end_date} onChange={e => setForm(f => ({ ...f, end_date: e.target.value }))}
+              className="border border-gray-300 rounded px-2 py-1.5 text-sm w-full" />
+          </div>
+        </div>
+        <p className="text-xs text-gray-400 mb-2">Default interviewer per round — auto-fills when scheduling a candidate in this batch, still editable per candidate.</p>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-3">
+          <div>
+            <label className="text-xs text-gray-500 block mb-1">Written Interviewer</label>
+            <input value={form.written_interviewer} onChange={e => setForm(f => ({ ...f, written_interviewer: e.target.value }))}
+              className="border border-gray-300 rounded px-2 py-1.5 text-sm w-full" />
+          </div>
+          <div>
+            <label className="text-xs text-gray-500 block mb-1">Oral Interviewer</label>
+            <input value={form.oral_interviewer} onChange={e => setForm(f => ({ ...f, oral_interviewer: e.target.value }))}
+              className="border border-gray-300 rounded px-2 py-1.5 text-sm w-full" />
+          </div>
+          <div>
+            <label className="text-xs text-gray-500 block mb-1">Demo Interviewer</label>
+            <input value={form.demo_interviewer} onChange={e => setForm(f => ({ ...f, demo_interviewer: e.target.value }))}
+              className="border border-gray-300 rounded px-2 py-1.5 text-sm w-full" />
+          </div>
+        </div>
+        <div className="flex gap-2">
+          <button onClick={save} disabled={saving} className="px-4 py-1.5 bg-indigo-600 text-white text-xs rounded-lg hover:bg-indigo-700 disabled:opacity-50 font-semibold">
+            {saving ? "Saving..." : editingId ? "💾 Update Batch" : "+ Create Batch"}
+          </button>
+          {editingId && (
+            <button onClick={cancelEdit} className="px-4 py-1.5 bg-white border border-gray-300 text-gray-600 text-xs rounded-lg hover:bg-gray-50 font-medium">
+              Cancel
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="bg-white rounded-xl shadow border border-gray-200 overflow-hidden">
+        <div className="px-4 py-3 bg-gray-50 border-b border-gray-200"><h3 className="text-sm font-bold text-gray-700">All Batches</h3></div>
+        {loading ? (
+          <div className="p-6 text-center text-gray-400 text-sm">Loading…</div>
+        ) : batches.length === 0 ? (
+          <div className="p-6 text-center text-gray-400 text-sm">No batches yet — create one above.</div>
+        ) : (
+          <table className="w-full text-xs">
+            <thead>
+              <tr className="bg-gray-50 border-b text-gray-600">
+                <th className="px-3 py-2 text-left">Name</th>
+                <th className="px-3 py-2 text-left">Dates</th>
+                <th className="px-3 py-2 text-left">Written</th>
+                <th className="px-3 py-2 text-left">Oral</th>
+                <th className="px-3 py-2 text-left">Demo</th>
+                <th className="px-3 py-2 text-center">Candidates</th>
+                <th className="px-3 py-2 text-center">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {batches.map((b: any, i: number) => (
+                <tr key={b.id} className={i % 2 === 0 ? "bg-white" : "bg-gray-50"}>
+                  <td className="px-3 py-2 font-medium text-gray-800">{b.name}</td>
+                  <td className="px-3 py-2 text-gray-500">{fmtDate(b.start_date)} – {fmtDate(b.end_date)}</td>
+                  <td className="px-3 py-2">{b.written_interviewer || "—"}</td>
+                  <td className="px-3 py-2">{b.oral_interviewer || "—"}</td>
+                  <td className="px-3 py-2">{b.demo_interviewer || "—"}</td>
+                  <td className="px-3 py-2 text-center">{b.candidate_count}</td>
+                  <td className="px-3 py-2 text-center">
+                    <button onClick={() => startEdit(b)} className="text-indigo-600 hover:underline mr-2">Edit</button>
+                    <button onClick={() => remove(b.id)} className="text-red-600 hover:underline">Delete</button>
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
         )}
