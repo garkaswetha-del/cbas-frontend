@@ -462,6 +462,23 @@ function ApplicationsTab() {
     }
   };
 
+  const setApplicantField = (a: any, field: string, value: any) => {
+    setApplicants(prev => prev.map(x => x.id === a.id ? { ...x, [field]: value } : x));
+  };
+  const saveApplicantField = async (a: any, field: string, value: any) => {
+    try { await axios.patch(`${API}/hr/applicants/${a.id}`, { [field]: value }); }
+    catch { setMessage("❌ Error saving"); setTimeout(() => setMessage(""), 3000); }
+  };
+  const toggleVerification = async (a: any, field: string) => {
+    const next = !a[field];
+    setApplicantField(a, field, next);
+    try { await axios.patch(`${API}/hr/applicants/${a.id}`, { [field]: next }); }
+    catch {
+      setApplicantField(a, field, a[field]);
+      setMessage("❌ Error saving verification"); setTimeout(() => setMessage(""), 3000);
+    }
+  };
+
   const deleteApplicant = async (a: any) => {
     if (!confirm(`Delete ${a.name || "this applicant"}? This can't be undone.`)) return;
     try {
@@ -848,6 +865,32 @@ function ApplicationsTab() {
                               </button>
                             </div>
                           )}
+                        </div>
+
+                        <div className="border-t border-indigo-100 pt-2 mt-2">
+                          <p className="text-[11px] font-semibold text-gray-500 mb-1">Verification</p>
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                            {([
+                              ["background_verified", "background_verified_notes", "Background Verification"],
+                              ["salary_slip_verified", "salary_slip_verified_notes", "Salary Slip Verification"],
+                              ["previous_employer_verified", "previous_employer_verified_notes", "Previous Employer Verification"],
+                            ] as const).map(([checkField, notesField, label]) => (
+                              <div key={checkField} className="bg-white border border-gray-200 rounded p-2">
+                                <label className="flex items-center gap-1.5 text-xs font-medium text-gray-700 mb-1">
+                                  <input type="checkbox" checked={!!a[checkField]} onChange={() => toggleVerification(a, checkField)}
+                                    className="w-3.5 h-3.5 accent-indigo-600" />
+                                  {label}
+                                </label>
+                                <input
+                                  value={a[notesField] || ""}
+                                  onChange={e => setApplicantField(a, notesField, e.target.value)}
+                                  onBlur={e => saveApplicantField(a, notesField, e.target.value)}
+                                  placeholder="Comment…"
+                                  className="border border-gray-300 rounded px-1.5 py-1 text-xs w-full"
+                                />
+                              </div>
+                            ))}
+                          </div>
                         </div>
                       </td>
                     </tr>
