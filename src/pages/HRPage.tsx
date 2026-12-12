@@ -487,6 +487,20 @@ function ApplicationsTab() {
     setSelected(prev => prev.size === applicants.length ? new Set() : new Set(applicants.map(a => a.id)));
   };
 
+  const [bulkBatchId, setBulkBatchId] = useState("");
+  const assignSelectedToBatch = async () => {
+    if (!bulkBatchId || selected.size === 0) return;
+    const ids = Array.from(selected);
+    try {
+      await Promise.all(ids.map(id => axios.patch(`${API}/hr/applicants/${id}`, { batch_id: bulkBatchId })));
+      setApplicants(prev => prev.map(x => selected.has(x.id) ? { ...x, batch_id: bulkBatchId } : x));
+      setMessage(`✅ Assigned ${ids.length} candidate(s) to ${batchName(bulkBatchId)}`);
+      setSelected(new Set());
+      setBulkBatchId("");
+    } catch { setMessage("❌ Error assigning batch"); }
+    setTimeout(() => setMessage(""), 3000);
+  };
+
   const deleteSelected = async () => {
     if (selected.size === 0) return;
     if (!confirm(`Delete ${selected.size} selected applicant(s)? This can't be undone.`)) return;
@@ -635,6 +649,13 @@ function ApplicationsTab() {
       {selected.size > 0 && (
         <div className="flex items-center gap-2 mb-4 px-3 py-2 bg-red-50 border border-red-200 rounded-lg">
           <span className="text-xs text-red-700 font-medium">{selected.size} selected</span>
+          <select value={bulkBatchId} onChange={e => setBulkBatchId(e.target.value)} className="border border-gray-300 rounded px-2 py-1 text-xs">
+            <option value="">Assign to batch…</option>
+            {batches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
+          </select>
+          <button onClick={assignSelectedToBatch} disabled={!bulkBatchId} className="px-3 py-1 bg-indigo-600 text-white text-xs rounded hover:bg-indigo-700 disabled:opacity-50 font-semibold">
+            Assign Batch
+          </button>
           <button onClick={deleteSelected} className="px-3 py-1 bg-red-600 text-white text-xs rounded hover:bg-red-700 font-semibold">
             🗑 Delete Selected
           </button>
