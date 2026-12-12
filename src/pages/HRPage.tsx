@@ -951,6 +951,8 @@ function HiringProcessTab() {
   const [message, setMessage] = useState("");
   const [expanded, setExpanded] = useState<string | null>(null);
 
+  const [batchTab, setBatchTab] = useState<string>(""); // "" = All, "unassigned" = no batch, else batch id
+
   const [stepFilter, setStepFilter] = useState("");
   const [qualFilter, setQualFilter] = useState("");
   const [minExp, setMinExp] = useState("");
@@ -1000,13 +1002,26 @@ function HiringProcessTab() {
     setLoading(false);
   };
   useEffect(() => { load(); }, []);
-  useEffect(() => { axios.get(`${API}/hr/batches`).then(r => setBatches(r.data || [])).catch(() => {}); }, []);
+  // Batches sorted most-recent-first (by start date, falling back to creation time) —
+  // used both to default the batch tab-strip and to order the tabs themselves.
+  const sortByRecency = (list: any[]) => [...list].sort((x, y) => (y.start_date || y.created_at || "").localeCompare(x.start_date || x.created_at || ""));
+  useEffect(() => {
+    axios.get(`${API}/hr/batches`).then(r => {
+      const list = r.data || [];
+      setBatches(list);
+      const mostRecent = sortByRecency(list)[0];
+      if (mostRecent) setBatchTab(mostRecent.id);
+    }).catch(() => {});
+  }, []);
 
   const interviewFor = (applicantId: string) => interviews.find((i: any) => i.applicant_id === applicantId);
   const batchFor = (applicant: any) => batches.find((b: any) => b.id === applicant.batch_id);
+  const batchTabs = [{ id: "", name: "All" }, ...sortByRecency(batches), { id: "unassigned", name: "Unassigned" }];
 
   const rows = applicants.map(a => ({ applicant: a, interview: interviewFor(a.id) }));
   const filtered = rows.filter(({ applicant: a, interview: iv }) => {
+    if (batchTab === "unassigned" && a.batch_id) return false;
+    if (batchTab && batchTab !== "unassigned" && a.batch_id !== batchTab) return false;
     if (stepFilter && stepFor(iv) !== stepFilter) return false;
     if (qualFilter && !(a.qualification || "").toLowerCase().includes(qualFilter.toLowerCase())) return false;
     if (minExp && Number(a.experience_years || 0) < Number(minExp)) return false;
@@ -1257,6 +1272,20 @@ function HiringProcessTab() {
 
   return (
     <div>
+      <div className="flex gap-1 mb-3 border-b border-gray-200 overflow-x-auto">
+        {batchTabs.map(b => (
+          <button
+            key={b.id}
+            onClick={() => setBatchTab(b.id)}
+            className={`px-3 py-1.5 text-xs font-medium whitespace-nowrap border-b-2 transition-all ${
+              batchTab === b.id ? "border-indigo-600 text-indigo-700" : "border-transparent text-gray-500 hover:text-gray-700"
+            }`}
+          >
+            {b.name}
+          </button>
+        ))}
+      </div>
+
       <div className="flex flex-wrap items-center gap-2 mb-4">
         <select value={stepFilter} onChange={e => setStepFilter(e.target.value)} className="border border-gray-300 rounded px-2 py-1.5 text-sm">
           <option value="">All steps</option>
