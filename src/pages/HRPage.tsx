@@ -161,6 +161,7 @@ function DrillModal({ drill, onClose }: { drill: { title: string; kind: "applica
                   <th className="px-3 py-2 text-left">Branch</th>
                   <th className="px-3 py-2 text-left">Subject</th>
                   <th className="px-3 py-2 text-left">School Stage</th>
+                  <th className="px-3 py-2 text-left">Grade</th>
                   <th className="px-3 py-2 text-left">Contact</th>
                   <th className="px-3 py-2 text-center">Pipeline</th>
                 </tr>
@@ -172,6 +173,7 @@ function DrillModal({ drill, onClose }: { drill: { title: string; kind: "applica
                     <td className="px-3 py-2">{a.branch || "—"}</td>
                     <td className="px-3 py-2">{a.subject_applied_for || "—"}</td>
                     <td className="px-3 py-2">{(a.school_stage && a.school_stage.length) ? a.school_stage.join(", ") : "—"}</td>
+                    <td className="px-3 py-2">{(a.grade && a.grade.length) ? a.grade.join(", ") : "—"}</td>
                     <td className="px-3 py-2">{a.contact_no || a.email || "—"}</td>
                     <td className="px-3 py-2 text-center">
                       <span className={`px-2 py-0.5 rounded-full font-medium ${STAGE_COLORS[a.stage] || "bg-gray-100 text-gray-500"}`}>
@@ -378,11 +380,18 @@ function DashboardTab() {
 // APPLICATIONS
 // ─────────────────────────────────────────────────────────────────
 const SCHOOL_STAGES = ["Foundation", "Preparatory", "Middle", "Secondary"];
+// Same canonical grade sequence used elsewhere in the app (grade-prior-marks, grade-subjects) —
+// finer-grained than school_stage, e.g. "Grade 3" within Preparatory.
+const GRADES = [
+  "Nursery", "Pre-KG", "LKG", "UKG",
+  "Grade 1", "Grade 2", "Grade 3", "Grade 4", "Grade 5",
+  "Grade 6", "Grade 7", "Grade 8", "Grade 9", "Grade 10",
+];
 const EMPTY_FORM = {
   name: "", email: "", contact_no: "", address: "", locality: "",
   qualification: "", experience_years: "", experience_detail: "", skills: "",
   guardian_name: "", religion: "", caste: "",
-  previous_salary: "", expected_salary: "", subject_applied_for: "", school_stage: [] as string[], branch: "", source_portal: "",
+  previous_salary: "", expected_salary: "", subject_applied_for: "", school_stage: [] as string[], grade: [] as string[], branch: "", source_portal: "",
 };
 
 function ApplicationsTab() {
@@ -491,13 +500,13 @@ function ApplicationsTab() {
 
   // Opens the edit form pre-filled with this applicant — used when the resume didn't
   // clearly state the subject/stage (or got it wrong) and HR needs to set it by hand.
-  const openEdit = (a: any) => setEditing({ ...a, school_stage: a.school_stage || [] });
+  const openEdit = (a: any) => setEditing({ ...a, school_stage: a.school_stage || [], grade: a.grade || [] });
 
   const saveEdit = async () => {
     if (!editing) return;
     setSavingEdit(true);
-    const { id, name, email, contact_no, locality, qualification, experience_years, subject_applied_for, school_stage, branch, batch_id, photo } = editing;
-    const payload = { name, email, contact_no, locality, qualification, experience_years, subject_applied_for, school_stage, branch, batch_id: batch_id || null, photo };
+    const { id, name, email, contact_no, locality, qualification, experience_years, subject_applied_for, school_stage, grade, branch, batch_id, photo } = editing;
+    const payload = { name, email, contact_no, locality, qualification, experience_years, subject_applied_for, school_stage, grade, branch, batch_id: batch_id || null, photo };
     try {
       const r = await axios.patch(`${API}/hr/applicants/${id}`, payload);
       setApplicants(prev => prev.map(x => x.id === id ? { ...x, ...r.data } : x));
@@ -746,6 +755,23 @@ function ApplicationsTab() {
               </div>
               <p className="text-[10px] text-gray-400 mt-0.5">Select more than one if they cover grades spanning stages (e.g. grade 8 & 9).</p>
             </div>
+            <div className="col-span-2 sm:col-span-3">
+              <label className="text-xs text-gray-500 block mb-1">Grade(s) Applying For</label>
+              <div className="flex flex-wrap gap-2 border border-gray-300 rounded px-2 py-1.5">
+                {GRADES.map(g => (
+                  <label key={g} className="flex items-center gap-1 text-xs text-gray-700">
+                    <input type="checkbox" checked={(form.grade || []).includes(g)}
+                      onChange={e => setForm((f: any) => ({
+                        ...f,
+                        grade: e.target.checked ? [...(f.grade || []), g] : (f.grade || []).filter((x: string) => x !== g),
+                      }))}
+                      className="w-3.5 h-3.5 accent-indigo-600" />
+                    {g}
+                  </label>
+                ))}
+              </div>
+              <p className="text-[10px] text-gray-400 mt-0.5">More precise than Stage above — e.g. "Grade 3" within Preparatory.</p>
+            </div>
             <div>
               <label className="text-xs text-gray-500 block mb-1">Branch Applying For *</label>
               <select value={form.branch || ""} onChange={e => setForm((f: any) => ({ ...f, branch: e.target.value }))}
@@ -796,6 +822,7 @@ function ApplicationsTab() {
                 <th className="px-3 py-2 text-left">Branch</th>
                 <th className="px-3 py-2 text-left">Subject</th>
                 <th className="px-3 py-2 text-left">School Stage</th>
+                <th className="px-3 py-2 text-left">Grade</th>
                 <th className="px-3 py-2 text-left">Qualification</th>
                 <th className="px-3 py-2 text-left">Experience</th>
                 <th className="px-3 py-2 text-left">Locality</th>
@@ -817,6 +844,7 @@ function ApplicationsTab() {
                     <td className="px-3 py-2 cursor-pointer" onClick={() => setExpanded(expanded === a.id ? null : a.id)}>{a.branch || "—"}</td>
                     <td className="px-3 py-2 cursor-pointer" onClick={() => setExpanded(expanded === a.id ? null : a.id)}>{a.subject_applied_for || "—"}</td>
                     <td className="px-3 py-2 cursor-pointer" onClick={() => setExpanded(expanded === a.id ? null : a.id)}>{(a.school_stage && a.school_stage.length) ? a.school_stage.join(", ") : "—"}</td>
+                    <td className="px-3 py-2 cursor-pointer" onClick={() => setExpanded(expanded === a.id ? null : a.id)}>{(a.grade && a.grade.length) ? a.grade.join(", ") : "—"}</td>
                     <td className="px-3 py-2 cursor-pointer" onClick={() => setExpanded(expanded === a.id ? null : a.id)}>{a.qualification || "—"}</td>
                     <td className="px-3 py-2 cursor-pointer" onClick={() => setExpanded(expanded === a.id ? null : a.id)}>{a.experience_years ? `${a.experience_years} yrs` : "—"}</td>
                     <td className="px-3 py-2 cursor-pointer" onClick={() => setExpanded(expanded === a.id ? null : a.id)}>{a.locality || "—"}</td>
@@ -846,7 +874,7 @@ function ApplicationsTab() {
                   </tr>
                   {expanded === a.id && (
                     <tr className="bg-indigo-50/40">
-                      <td colSpan={13} className="px-4 py-3">
+                      <td colSpan={14} className="px-4 py-3">
                         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
                           <div><span className="text-gray-400">Email:</span> {a.email || "—"}</div>
                           <div><span className="text-gray-400">Address:</span> {a.address || "—"}</div>
@@ -987,6 +1015,23 @@ function ApplicationsTab() {
                   ))}
                 </div>
                 <p className="text-[10px] text-gray-400 mt-0.5">Use this when the resume didn't clearly state the subject/stage, or to correct a wrong auto-fill.</p>
+              </div>
+              <div className="col-span-2">
+                <label className="text-xs text-gray-500 block mb-1">Grade(s) Applying For</label>
+                <div className="flex flex-wrap gap-2 border border-gray-300 rounded px-2 py-1.5">
+                  {GRADES.map(g => (
+                    <label key={g} className="flex items-center gap-1 text-xs text-gray-700">
+                      <input type="checkbox" checked={(editing.grade || []).includes(g)}
+                        onChange={e => setEditing((f: any) => ({
+                          ...f,
+                          grade: e.target.checked ? [...(f.grade || []), g] : (f.grade || []).filter((x: string) => x !== g),
+                        }))}
+                        className="w-3.5 h-3.5 accent-indigo-600" />
+                      {g}
+                    </label>
+                  ))}
+                </div>
+                <p className="text-[10px] text-gray-400 mt-0.5">More precise than Stage — e.g. "Grade 3" within Preparatory.</p>
               </div>
             </div>
             <div className="flex justify-end gap-2 px-4 py-3 border-t border-gray-200">
@@ -1592,6 +1637,7 @@ function HiringProcessTab() {
                 <th className="px-3 py-2 text-left">Name</th>
                 <th className="px-3 py-2 text-left">Subject</th>
                 <th className="px-3 py-2 text-left">School Stage</th>
+                <th className="px-3 py-2 text-left">Grade</th>
                 <th className="px-3 py-2 text-left">Qualification</th>
                 <th className="px-3 py-2 text-left">Experience</th>
                 <th className="px-3 py-2 text-center">Step</th>
@@ -1608,6 +1654,7 @@ function HiringProcessTab() {
                       <td className="px-3 py-2 font-medium text-gray-800"><Avatar src={a.photo} name={a.name} />{a.name || "—"}</td>
                       <td className="px-3 py-2">{a.subject_applied_for || "—"}</td>
                       <td className="px-3 py-2">{(a.school_stage && a.school_stage.length) ? a.school_stage.join(", ") : "—"}</td>
+                      <td className="px-3 py-2">{(a.grade && a.grade.length) ? a.grade.join(", ") : "—"}</td>
                       <td className="px-3 py-2">{a.qualification || "—"}</td>
                       <td className="px-3 py-2">{a.experience_years ? `${a.experience_years} yrs` : "—"}</td>
                       <td className="px-3 py-2 text-center">
@@ -1631,7 +1678,7 @@ function HiringProcessTab() {
                     {expanded === a.id && (() => {
                       return (
                       <tr className="bg-indigo-50/30">
-                        <td colSpan={6} className="px-4 py-4">
+                        <td colSpan={7} className="px-4 py-4">
                           <div className="space-y-4 max-w-3xl">
                             {/* Step 1: Written round */}
                             {renderRoundStep(a, iv, "written", 1)}
