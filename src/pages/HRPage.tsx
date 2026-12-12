@@ -1799,6 +1799,17 @@ function InductionAdminTab() {
   };
   useEffect(() => { load(); }, []);
   const photoForUser = (userId: string) => applicants.find((a: any) => a.user_id === userId)?.photo;
+  const applicantForUser = (userId: string) => applicants.find((a: any) => a.user_id === userId);
+
+  const setOverride = async (applicantId: string, value: boolean | null) => {
+    setApplicants(prev => prev.map(a => a.id === applicantId ? { ...a, induction_override: value } : a));
+    try {
+      await axios.patch(`${API}/hr/applicants/${applicantId}`, { induction_override: value });
+    } catch {
+      setMessage("❌ Error updating completion status"); setTimeout(() => setMessage(""), 3000);
+      load();
+    }
+  };
 
   const addVideo = async () => {
     if (!videoForm.title || !videoForm.video_url) { setMessage("❌ Title and video URL are required"); return; }
@@ -1898,13 +1909,17 @@ function InductionAdminTab() {
               <tr className="bg-gray-50 text-gray-600 border-b border-gray-200">
                 <th className="px-3 py-2 text-left">Candidate</th>
                 <th className="px-3 py-2 text-left">Progress</th>
+                <th className="px-3 py-2 text-left">Completion</th>
                 <th className="px-3 py-2 text-center">Action</th>
               </tr>
             </thead>
             <tbody>
               {Object.entries(byUser).map(([userId, rows]) => {
                 const done = rows.filter(r => r.completed).length;
-                const allDone = done === rows.length;
+                const autoAllDone = done === rows.length;
+                const applicant = applicantForUser(userId);
+                const override = applicant?.induction_override ?? null;
+                const finalComplete = override !== null ? override : autoAllDone;
                 return (
                   <tr key={userId} className="border-b border-gray-100">
                     <td className="px-3 py-2 font-medium text-gray-800"><Avatar src={photoForUser(userId)} name={nameFor(userId)} />{nameFor(userId)}</td>
@@ -1917,8 +1932,25 @@ function InductionAdminTab() {
                         ))}
                       </div>
                     </td>
+                    <td className="px-3 py-2">
+                      <select
+                        value={override === true ? "complete" : override === false ? "incomplete" : "auto"}
+                        onChange={e => {
+                          const v = e.target.value;
+                          if (!applicant) return;
+                          setOverride(applicant.id, v === "complete" ? true : v === "incomplete" ? false : null);
+                        }}
+                        disabled={!applicant}
+                        title="Manual override takes priority over video-completion status"
+                        className="border border-gray-300 rounded px-1.5 py-1 text-xs"
+                      >
+                        <option value="auto">Auto ({autoAllDone ? "Complete" : "Incomplete"})</option>
+                        <option value="complete">Mark Complete</option>
+                        <option value="incomplete">Mark Incomplete</option>
+                      </select>
+                    </td>
                     <td className="px-3 py-2 text-center">
-                      {allDone
+                      {finalComplete
                         ? <button onClick={() => hire(userId)} className="px-3 py-1 bg-emerald-600 text-white rounded hover:bg-emerald-700 font-medium">Hire</button>
                         : <span className="text-gray-400">{done}/{rows.length} done</span>}
                     </td>
