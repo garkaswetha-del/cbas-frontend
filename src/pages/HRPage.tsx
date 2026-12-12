@@ -17,13 +17,29 @@ function fmtMoney(n: any) { return n === null || n === undefined || n === "" ? "
 function fmtDate(d: any) { return d ? new Date(d).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—"; }
 
 // Shared across Applications / Hiring Process / Induction — uploaded once at application
-// stage, shown wherever a candidate's name appears through the rest of hiring.
-function Avatar({ src, name }: { src?: string; name?: string }) {
-  if (src) return <img src={src} alt={name || ""} className="w-6 h-6 rounded-full object-cover border border-gray-200 inline-block align-middle mr-1.5" />;
+// stage, shown wherever a candidate's name appears through the rest of hiring. Passing
+// onChange (Applications table only) makes it clickable to upload/replace the photo
+// right there, instead of needing to open Edit.
+function Avatar({ src, name, onChange }: { src?: string; name?: string; onChange?: (dataUri: string) => void }) {
+  const img = src
+    ? <img src={src} alt={name || ""} className="w-6 h-6 rounded-full object-cover border border-gray-200 inline-block align-middle mr-1.5" />
+    : (
+      <span className="w-6 h-6 rounded-full bg-gray-200 text-gray-500 text-[10px] font-bold inline-flex items-center justify-center align-middle mr-1.5">
+        {(name || "?").trim().charAt(0).toUpperCase()}
+      </span>
+    );
+  if (!onChange) return img;
+  const handleFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]; if (!file) return;
+    const reader = new FileReader();
+    reader.onload = ev => onChange(ev.target?.result as string);
+    reader.readAsDataURL(file);
+  };
   return (
-    <span className="w-6 h-6 rounded-full bg-gray-200 text-gray-500 text-[10px] font-bold inline-flex items-center justify-center align-middle mr-1.5">
-      {(name || "?").trim().charAt(0).toUpperCase()}
-    </span>
+    <label className="inline-block align-middle cursor-pointer" title="Click to upload/change photo" onClick={e => e.stopPropagation()}>
+      {img}
+      <input type="file" accept="image/*" className="hidden" onChange={handleFile} />
+    </label>
   );
 }
 
@@ -487,6 +503,16 @@ function ApplicationsTab() {
     setSelected(prev => prev.size === applicants.length ? new Set() : new Set(applicants.map(a => a.id)));
   };
 
+  const uploadPhoto = async (a: any, dataUri: string) => {
+    setApplicants(prev => prev.map(x => x.id === a.id ? { ...x, photo: dataUri } : x));
+    try {
+      await axios.patch(`${API}/hr/applicants/${a.id}`, { photo: dataUri });
+    } catch {
+      setApplicants(prev => prev.map(x => x.id === a.id ? { ...x, photo: a.photo } : x));
+      setMessage("❌ Error uploading photo"); setTimeout(() => setMessage(""), 3000);
+    }
+  };
+
   const [bulkBatchId, setBulkBatchId] = useState("");
   const assignSelectedToBatch = async () => {
     if (!bulkBatchId || selected.size === 0) return;
@@ -770,7 +796,7 @@ function ApplicationsTab() {
                     <td className="px-3 py-2 text-center">
                       <input type="checkbox" checked={selected.has(a.id)} onChange={() => toggleSelect(a.id)} className="w-4 h-4 accent-red-600" />
                     </td>
-                    <td className="px-3 py-2 font-medium text-gray-800 cursor-pointer" onClick={() => setExpanded(expanded === a.id ? null : a.id)}><Avatar src={a.photo} name={a.name} />{a.name || "—"}</td>
+                    <td className="px-3 py-2 font-medium text-gray-800 cursor-pointer" onClick={() => setExpanded(expanded === a.id ? null : a.id)}><Avatar src={a.photo} name={a.name} onChange={dataUri => uploadPhoto(a, dataUri)} />{a.name || "—"}</td>
                     <td className="px-3 py-2 cursor-pointer" onClick={() => setExpanded(expanded === a.id ? null : a.id)}>{a.branch || "—"}</td>
                     <td className="px-3 py-2 cursor-pointer" onClick={() => setExpanded(expanded === a.id ? null : a.id)}>{a.subject_applied_for || "—"}</td>
                     <td className="px-3 py-2 cursor-pointer" onClick={() => setExpanded(expanded === a.id ? null : a.id)}>{(a.school_stage && a.school_stage.length) ? a.school_stage.join(", ") : "—"}</td>
