@@ -37,7 +37,7 @@ const STAGE_COLORS: Record<string, string> = {
   selected: "bg-green-100 text-green-700", rejected: "bg-red-100 text-red-700", hired: "bg-emerald-100 text-emerald-700",
 };
 
-type HiringSubTab = "dashboard" | "applications" | "process" | "induction" | "batches";
+type HiringSubTab = "dashboard" | "applications" | "process" | "induction";
 
 export default function HRPage() {
   const [hiringSubTab, setHiringSubTab] = useState<HiringSubTab>("dashboard");
@@ -47,7 +47,6 @@ export default function HRPage() {
     { id: "applications", label: "Applications" },
     { id: "process", label: "Hiring Process" },
     { id: "induction", label: "Induction" },
-    { id: "batches", label: "Batches" },
   ];
 
   return (
@@ -75,7 +74,6 @@ export default function HRPage() {
       {hiringSubTab === "applications" && <ApplicationsTab />}
       {hiringSubTab === "process" && <HiringProcessTab />}
       {hiringSubTab === "induction" && <InductionAdminTab />}
-      {hiringSubTab === "batches" && <BatchesTab />}
     </div>
   );
 }
@@ -396,6 +394,7 @@ function ApplicationsTab() {
   const [editing, setEditing] = useState<any | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
   const [batches, setBatches] = useState<any[]>([]);
+  const [showBatchModal, setShowBatchModal] = useState(false);
 
   const load = async () => {
     setLoading(true);
@@ -405,8 +404,29 @@ function ApplicationsTab() {
     } catch { setApplicants([]); }
     setLoading(false);
   };
-  useEffect(() => { axios.get(`${API}/hr/batches`).then(r => setBatches(r.data || [])).catch(() => {}); }, []);
+  const loadBatches = () => axios.get(`${API}/hr/batches`).then(r => setBatches(r.data || [])).catch(() => {});
+  useEffect(() => { loadBatches(); }, []);
   const batchName = (id: string) => batches.find(b => b.id === id)?.name || "";
+
+  const setApplicantBatch = async (a: any, batchId: string) => {
+    setApplicants(prev => prev.map(x => x.id === a.id ? { ...x, batch_id: batchId } : x));
+    try {
+      await axios.patch(`${API}/hr/applicants/${a.id}`, { batch_id: batchId || null });
+    } catch {
+      setApplicants(prev => prev.map(x => x.id === a.id ? { ...x, batch_id: a.batch_id } : x));
+      setMessage("❌ Error updating batch"); setTimeout(() => setMessage(""), 3000);
+    }
+  };
+  const onBatchSelect = async (a: any, value: string) => {
+    if (value !== "__new__") { setApplicantBatch(a, value); return; }
+    const name = window.prompt('New batch name (e.g. "Batch 7")');
+    if (!name) return;
+    try {
+      const r = await axios.post(`${API}/hr/batches`, { name });
+      setBatches(prev => [...prev, r.data]);
+      setApplicantBatch(a, r.data.id);
+    } catch { setMessage("❌ Error creating batch"); setTimeout(() => setMessage(""), 3000); }
+  };
 
   // Debounced so typing in the search box doesn't refetch (and flash the table) on every keystroke
   useEffect(() => {
@@ -603,6 +623,9 @@ function ApplicationsTab() {
           {importing ? "Importing..." : "⬆ Import Excel"}
         </button>
         <input ref={xlsxRef} type="file" accept=".xlsx,.xls" onChange={handleExcelImport} className="hidden" />
+        <button onClick={() => setShowBatchModal(true)} className="px-3 py-1.5 bg-white border border-gray-300 text-sm rounded-lg hover:bg-gray-50 font-medium">
+          ⚙ Manage Batches
+        </button>
       </div>
       <p className="text-xs text-gray-400 -mt-2 mb-4">
         "Upload Resumes" is the normal way in — pick one or more PDF/Word resumes and each becomes its own applicant, auto-filled from the file.
@@ -713,6 +736,7 @@ function ApplicationsTab() {
                 <th className="px-3 py-2 text-left">Experience</th>
                 <th className="px-3 py-2 text-left">Locality</th>
                 <th className="px-3 py-2 text-left">Contact</th>
+                <th className="px-3 py-2 text-left">Batch</th>
                 <th className="px-3 py-2 text-center">Stage</th>
                 <th className="px-3 py-2 text-center">Shortlist</th>
                 <th className="px-3 py-2 text-center">Actions</th>
@@ -733,6 +757,14 @@ function ApplicationsTab() {
                     <td className="px-3 py-2 cursor-pointer" onClick={() => setExpanded(expanded === a.id ? null : a.id)}>{a.experience_years ? `${a.experience_years} yrs` : "—"}</td>
                     <td className="px-3 py-2 cursor-pointer" onClick={() => setExpanded(expanded === a.id ? null : a.id)}>{a.locality || "—"}</td>
                     <td className="px-3 py-2 cursor-pointer" onClick={() => setExpanded(expanded === a.id ? null : a.id)}>{a.contact_no || a.email || "—"}</td>
+                    <td className="px-3 py-2" onClick={e => e.stopPropagation()}>
+                      <select value={a.batch_id || ""} onChange={e => onBatchSelect(a, e.target.value)}
+                        className="border border-gray-300 rounded px-1.5 py-1 text-xs">
+                        <option value="">— None —</option>
+                        {batches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
+                        <option value="__new__">+ New Batch…</option>
+                      </select>
+                    </td>
                     <td className="px-3 py-2 text-center cursor-pointer" onClick={() => setExpanded(expanded === a.id ? null : a.id)}>
                       <span className={`px-2 py-0.5 rounded-full font-medium ${STAGE_COLORS[a.stage] || "bg-gray-100 text-gray-500"}`}>
                         {STAGE_LABELS[a.stage] || a.stage}
@@ -750,7 +782,7 @@ function ApplicationsTab() {
                   </tr>
                   {expanded === a.id && (
                     <tr className="bg-indigo-50/40">
-                      <td colSpan={12} className="px-4 py-3">
+                      <td colSpan={13} className="px-4 py-3">
                         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
                           <div><span className="text-gray-400">Email:</span> {a.email || "—"}</div>
                           <div><span className="text-gray-400">Address:</span> {a.address || "—"}</div>
@@ -875,6 +907,10 @@ function ApplicationsTab() {
             </div>
           </div>
         </div>
+      )}
+
+      {showBatchModal && (
+        <ManageBatchesModal onClose={() => setShowBatchModal(false)} onChange={loadBatches} />
       )}
     </div>
   );
@@ -1759,7 +1795,10 @@ function InductionAdminTab() {
 // ─────────────────────────────────────────────────────────────────
 const emptyBatchForm = { name: "", start_date: "", end_date: "", written_interviewer: "", oral_interviewer: "", demo_interviewer: "" };
 
-function BatchesTab() {
+// Full batch CRUD (name, date range, default interviewers) — opened from a button in
+// Applications rather than living as its own top-level tab, so batch admin stays
+// one click away from where candidates actually get assigned to a batch.
+function ManageBatchesModal({ onClose, onChange }: { onClose: () => void; onChange: () => void }) {
   const [batches, setBatches] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [form, setForm] = useState(emptyBatchForm);
@@ -1792,6 +1831,7 @@ function BatchesTab() {
       setMessage(`✅ Batch ${editingId ? "updated" : "created"}`);
       cancelEdit();
       load();
+      onChange();
     } catch { setMessage("❌ Error saving batch"); }
     setSaving(false);
     setTimeout(() => setMessage(""), 3000);
@@ -1799,11 +1839,17 @@ function BatchesTab() {
 
   const remove = async (id: string) => {
     if (!confirm("Delete this batch? Candidates assigned to it will just become unassigned, nothing else is affected.")) return;
-    try { await axios.delete(`${API}/hr/batches/${id}`); load(); } catch {}
+    try { await axios.delete(`${API}/hr/batches/${id}`); load(); onChange(); } catch {}
   };
 
   return (
-    <div className="space-y-4">
+    <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={onClose}>
+    <div className="bg-white rounded-xl shadow-xl w-full max-w-3xl max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+    <div className="flex items-center justify-between px-4 py-3 border-b border-gray-200">
+      <h3 className="text-sm font-bold text-gray-700">Manage Batches</h3>
+      <button onClick={onClose} className="text-gray-400 hover:text-gray-600 text-lg leading-none px-2">✕</button>
+    </div>
+    <div className="p-4 space-y-4">
       {message && (
         <div className={`px-4 py-2 rounded text-sm border ${message.startsWith("✅") ? "bg-green-50 border-green-300 text-green-800" : "bg-red-50 border-red-300 text-red-800"}`}>
           {message}
@@ -1897,6 +1943,8 @@ function BatchesTab() {
           </table>
         )}
       </div>
+    </div>
+    </div>
     </div>
   );
 }
