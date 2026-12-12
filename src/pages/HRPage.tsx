@@ -1069,6 +1069,23 @@ function HiringProcessTab() {
   const [generatingLetter, setGeneratingLetter] = useState<string | null>(null);
   const [joinedFilter, setJoinedFilter] = useState("");
 
+  const [remarks, setRemarks] = useState<any[]>([]);
+  const [showRemarksModal, setShowRemarksModal] = useState(false);
+  const loadRemarks = () => axios.get(`${API}/hr/remarks`).then(r => setRemarks(r.data || [])).catch(() => {});
+  useEffect(() => { loadRemarks(); }, []);
+  const addRemarkToInterview = async (iv: any, text: string) => {
+    const next = [...(iv.oral_remarks || []), text];
+    setInterviews(prev => prev.map(x => x.id === iv.id ? { ...x, oral_remarks: next } : x));
+    try { await axios.patch(`${API}/hr/interviews/${iv.id}/scores`, { oral_remarks: next }); }
+    catch { setMessage("❌ Error saving remark"); setTimeout(() => setMessage(""), 3000); load(); }
+  };
+  const removeRemarkFromInterview = async (iv: any, text: string) => {
+    const next = (iv.oral_remarks || []).filter((r: string) => r !== text);
+    setInterviews(prev => prev.map(x => x.id === iv.id ? { ...x, oral_remarks: next } : x));
+    try { await axios.patch(`${API}/hr/interviews/${iv.id}/scores`, { oral_remarks: next }); }
+    catch { setMessage("❌ Error removing remark"); setTimeout(() => setMessage(""), 3000); load(); }
+  };
+
   const stored = localStorage.getItem("cbas_user");
   const currentUser = stored ? JSON.parse(stored) : null;
 
@@ -1346,6 +1363,32 @@ function HiringProcessTab() {
                 {iv[`${round}_notes`] && <span className="text-gray-400"> — {iv[`${round}_notes`]}</span>}
               </p>
               <button onClick={() => toggleSet(scoresOpen, setScoresOpen, scoreKey)} className="text-xs text-indigo-600 underline">✏️ Edit</button>
+            </div>
+          )}
+
+          {round === "oral" && attended === true && (
+            <div className="mt-2">
+              <label className="block text-[10px] text-gray-400 mb-1">Remarks</label>
+              <div className="flex flex-wrap gap-1 mb-1">
+                {(iv.oral_remarks || []).map((r: string) => (
+                  <span key={r} className="inline-flex items-center gap-1 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-full px-2 py-0.5 text-[11px]">
+                    {r}
+                    <button onClick={() => removeRemarkFromInterview(iv, r)} className="text-indigo-400 hover:text-red-600" title="Remove this remark from the candidate">✕</button>
+                  </span>
+                ))}
+              </div>
+              <div className="flex items-center gap-1.5">
+                <select value="" onChange={e => { if (e.target.value) addRemarkToInterview(iv, e.target.value); }}
+                  className="border border-gray-300 rounded px-1.5 py-1 text-xs">
+                  <option value="">+ Add remark…</option>
+                  {remarks.filter(r => !(iv.oral_remarks || []).includes(r.text)).map(r => (
+                    <option key={r.id} value={r.text}>{r.text}</option>
+                  ))}
+                </select>
+                <button onClick={() => setShowRemarksModal(true)} className="text-[11px] text-gray-400 hover:text-gray-600 underline" title="Add/remove options from the remarks list">
+                  ⚙ Manage
+                </button>
+              </div>
             </div>
           )}
         </div>
@@ -1666,6 +1709,60 @@ function HiringProcessTab() {
             </tbody>
           </table>
         )}
+      </div>
+
+      {showRemarksModal && (
+        <ManageRemarksModal remarks={remarks} onClose={() => setShowRemarksModal(false)} onChange={loadRemarks} />
+      )}
+    </div>
+  );
+}
+
+// Shared, editable pool of oral-round remark tags — add new ones or remove unused
+// ones here; removing one only stops it from being offered, candidates already
+// tagged with it keep it.
+function ManageRemarksModal({ remarks, onClose, onChange }: { remarks: any[]; onClose: () => void; onChange: () => void }) {
+  const [text, setText] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  const add = async () => {
+    if (!text.trim()) return;
+    setSaving(true);
+    try { await axios.post(`${API}/hr/remarks`, { text: text.trim() }); setText(""); onChange(); } catch {}
+    setSaving(false);
+  };
+  const remove = async (id: string) => {
+    if (!confirm("Remove this remark from the picklist? Candidates already tagged with it keep it.")) return;
+    try { await axios.delete(`${API}/hr/remarks/${id}`); onChange(); } catch {}
+  };
+
+  return (
+    <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={onClose}>
+      <div className="bg-white rounded-xl shadow-xl w-full max-w-md max-h-[80vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+        <div className="flex items-center justify-between px-4 py-3 border-b border-gray-200">
+          <h3 className="text-sm font-bold text-gray-700">Manage Remarks</h3>
+          <button onClick={onClose} className="text-gray-400 hover:text-gray-600 text-lg leading-none px-2">✕</button>
+        </div>
+        <div className="p-4 space-y-3">
+          <div className="flex gap-2">
+            <input value={text} onChange={e => setText(e.target.value)} placeholder="New remark…"
+              className="border border-gray-300 rounded px-2 py-1.5 text-sm flex-1" />
+            <button onClick={add} disabled={saving || !text.trim()}
+              className="px-3 py-1.5 bg-indigo-600 text-white text-xs rounded-lg hover:bg-indigo-700 disabled:opacity-50 font-semibold">
+              + Add
+            </button>
+          </div>
+          <div className="divide-y divide-gray-100 border border-gray-200 rounded-lg">
+            {remarks.length === 0 ? (
+              <p className="p-3 text-xs text-gray-400 text-center">No remarks yet</p>
+            ) : remarks.map(r => (
+              <div key={r.id} className="flex items-center justify-between px-3 py-2 text-sm">
+                <span>{r.text}</span>
+                <button onClick={() => remove(r.id)} className="text-red-500 hover:text-red-700 text-xs" title="Remove from picklist">🗑</button>
+              </div>
+            ))}
+          </div>
+        </div>
       </div>
     </div>
   );
