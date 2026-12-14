@@ -1174,6 +1174,21 @@ function HiringProcessTab() {
     catch { setMessage("❌ Error removing remark"); setTimeout(() => setMessage(""), 3000); load(); }
   };
 
+  const [teachers, setTeachers] = useState<any[]>([]);
+  const [demoCriteria, setDemoCriteria] = useState<any[]>([]);
+  const [showDemoCriteriaModal, setShowDemoCriteriaModal] = useState(false);
+  const loadDemoCriteria = () => axios.get(`${API}/hr/demo-criteria`).then(r => setDemoCriteria(r.data || [])).catch(() => {});
+  useEffect(() => {
+    loadDemoCriteria();
+    axios.get(`${API}/users`).then(r => setTeachers((r.data || []).filter((u: any) => u.role === "teacher"))).catch(() => {});
+  }, []);
+  const teacherName = (userId: string) => teachers.find(t => t.id === userId)?.name || "—";
+  const setDemoEvaluator = async (iv: any, userId: string) => {
+    setInterviews(prev => prev.map(x => x.id === iv.id ? { ...x, demo_evaluator_user_id: userId || null } : x));
+    try { await axios.patch(`${API}/hr/interviews/${iv.id}/scores`, { demo_evaluator_user_id: userId || null }); }
+    catch { setMessage("❌ Error assigning demo evaluator"); setTimeout(() => setMessage(""), 3000); load(); }
+  };
+
   const stored = localStorage.getItem("cbas_user");
   const currentUser = stored ? JSON.parse(stored) : null;
 
@@ -1477,6 +1492,37 @@ function HiringProcessTab() {
                   ⚙ Manage
                 </button>
               </div>
+            </div>
+          )}
+
+          {round === "demo" && attended === true && (
+            <div className="mt-2">
+              <label className="block text-[10px] text-gray-400 mb-1">Demo Evaluation</label>
+              {iv.demo_criteria_results ? (
+                <div className="bg-white border border-gray-200 rounded p-2">
+                  <p className="text-[11px] text-gray-500 mb-1">Evaluated by {teacherName(iv.demo_evaluator_user_id)}</p>
+                  <div className="flex flex-wrap gap-1 mb-1">
+                    {Object.entries(iv.demo_criteria_results as Record<string, boolean>).map(([criterion, checked]) => (
+                      <span key={criterion} className={`px-2 py-0.5 rounded-full text-[11px] border ${checked ? "bg-green-50 text-green-700 border-green-200" : "bg-gray-50 text-gray-500 border-gray-200"}`}>
+                        {checked ? "✓" : "✗"} {criterion}
+                      </span>
+                    ))}
+                  </div>
+                  {iv.demo_notes && <p className="text-xs text-gray-600">{iv.demo_notes}</p>}
+                </div>
+              ) : (
+                <div className="flex items-center gap-1.5">
+                  <select value={iv.demo_evaluator_user_id || ""} onChange={e => setDemoEvaluator(iv, e.target.value)}
+                    className="border border-gray-300 rounded px-1.5 py-1 text-xs">
+                    <option value="">Assign demo evaluator…</option>
+                    {teachers.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+                  </select>
+                  {iv.demo_evaluator_user_id && <span className="text-[11px] text-gray-400">Awaiting submission</span>}
+                  <button onClick={() => setShowDemoCriteriaModal(true)} className="text-[11px] text-gray-400 hover:text-gray-600 underline" title="Add/remove demo evaluation criteria">
+                    ⚙ Manage Criteria
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -1804,6 +1850,9 @@ function HiringProcessTab() {
       {showRemarksModal && (
         <ManageRemarksModal remarks={remarks} onClose={() => setShowRemarksModal(false)} onChange={loadRemarks} />
       )}
+      {showDemoCriteriaModal && (
+        <ManageDemoCriteriaModal criteria={demoCriteria} onClose={() => setShowDemoCriteriaModal(false)} onChange={loadDemoCriteria} />
+      )}
     </div>
   );
 }
@@ -1849,6 +1898,55 @@ function ManageRemarksModal({ remarks, onClose, onChange }: { remarks: any[]; on
               <div key={r.id} className="flex items-center justify-between px-3 py-2 text-sm">
                 <span>{r.text}</span>
                 <button onClick={() => remove(r.id)} className="text-red-500 hover:text-red-700 text-xs" title="Remove from picklist">🗑</button>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Admin-editable demo evaluation checklist — shown to whichever teacher is assigned
+// to evaluate a candidate's demo lesson. Same add/delete pattern as remarks.
+function ManageDemoCriteriaModal({ criteria, onClose, onChange }: { criteria: any[]; onClose: () => void; onChange: () => void }) {
+  const [text, setText] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  const add = async () => {
+    if (!text.trim()) return;
+    setSaving(true);
+    try { await axios.post(`${API}/hr/demo-criteria`, { text: text.trim() }); setText(""); onChange(); } catch {}
+    setSaving(false);
+  };
+  const remove = async (id: string) => {
+    if (!confirm("Remove this criterion from the checklist? Candidates already evaluated keep their existing results.")) return;
+    try { await axios.delete(`${API}/hr/demo-criteria/${id}`); onChange(); } catch {}
+  };
+
+  return (
+    <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={onClose}>
+      <div className="bg-white rounded-xl shadow-xl w-full max-w-md max-h-[80vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+        <div className="flex items-center justify-between px-4 py-3 border-b border-gray-200">
+          <h3 className="text-sm font-bold text-gray-700">Manage Demo Evaluation Criteria</h3>
+          <button onClick={onClose} className="text-gray-400 hover:text-gray-600 text-lg leading-none px-2">✕</button>
+        </div>
+        <div className="p-4 space-y-3">
+          <div className="flex gap-2">
+            <input value={text} onChange={e => setText(e.target.value)} placeholder="New criterion…"
+              className="border border-gray-300 rounded px-2 py-1.5 text-sm flex-1" />
+            <button onClick={add} disabled={saving || !text.trim()}
+              className="px-3 py-1.5 bg-indigo-600 text-white text-xs rounded-lg hover:bg-indigo-700 disabled:opacity-50 font-semibold">
+              + Add
+            </button>
+          </div>
+          <div className="divide-y divide-gray-100 border border-gray-200 rounded-lg">
+            {criteria.length === 0 ? (
+              <p className="p-3 text-xs text-gray-400 text-center">No criteria yet</p>
+            ) : criteria.map(c => (
+              <div key={c.id} className="flex items-center justify-between px-3 py-2 text-sm">
+                <span>{c.text}</span>
+                <button onClick={() => remove(c.id)} className="text-red-500 hover:text-red-700 text-xs" title="Remove from checklist">🗑</button>
               </div>
             ))}
           </div>

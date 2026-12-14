@@ -26,6 +26,7 @@ import PriorMarksUploadPage from "./pages/PriorMarksUploadPage";
 import GoalTrackerPage from "./pages/GoalTrackerPage";
 import HRPage from "./pages/HRPage";
 import InductionPage from "./pages/InductionPage";
+import DemoEvaluationPage from "./pages/DemoEvaluationPage";
 import { deriveAHMStage } from "./utils/stage";
 
 const CLASS_TABS = (isClassTeacher: boolean) => [
@@ -71,6 +72,17 @@ function TeacherLayout({ user, onLogout }: { user: any; onLogout: () => void }) 
   const [academicYear, setAcademicYearRaw] = useState(currentAcademicYear);
   const [mappings, setMappings] = useState<any>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  // Demo evaluations assigned to this teacher by HR/Chairman (feature 9) — shows up
+  // as an extra nav item only while something's pending, and disappears again once
+  // submitted. Independent of the self-mapping lock below.
+  const [pendingDemos, setPendingDemos] = useState<any[]>([]);
+  const loadPendingDemos = () => {
+    if (!user?.id) return;
+    axios.get(`${API}/hr/interviews/demo-assigned/${user.id}`).then(r => setPendingDemos(r.data || [])).catch(() => {});
+  };
+  useEffect(loadPendingDemos, [user?.id]);
+  useEffect(() => { if (activeTab === 'demo_evaluation' && pendingDemos.length === 0) setActiveTab('students'); }, [pendingDemos, activeTab]);
 
   // Dedicated check, always against the CURRENT academic year regardless of whichever
   // year the dashboard's own year selector is showing — so a teacher can't dodge the
@@ -119,7 +131,7 @@ function TeacherLayout({ user, onLogout }: { user: any; onLogout: () => void }) 
     }`;
   };
   const goToTab = (id: string) => {
-    if (mustSelfMap && id !== 'my_mappings') return;
+    if (mustSelfMap && id !== 'my_mappings' && id !== 'demo_evaluation') return;
     setActiveTab(id); setSidebarOpen(false);
   };
 
@@ -129,6 +141,15 @@ function TeacherLayout({ user, onLogout }: { user: any; onLogout: () => void }) 
         <div className="mx-2 mt-2 mb-1 px-2.5 py-2 bg-amber-500/20 border border-amber-400/40 rounded-lg">
           <p className="text-amber-200 text-xs font-semibold">Set up your classes first</p>
           <p className="text-amber-200/80 text-[11px] mt-0.5">Save at least one grade/section below to unlock the rest of the portal.</p>
+        </div>
+      )}
+      {pendingDemos.length > 0 && (
+        <div className="px-2 pt-2">
+          <button onClick={() => goToTab('demo_evaluation')} className={`w-full text-left px-3 py-2 rounded-lg text-xs font-semibold transition-all ${
+            activeTab === 'demo_evaluation' ? 'bg-amber-500 text-white shadow' : 'bg-amber-500/20 text-amber-200 hover:bg-amber-500/30'
+          }`}>
+            🎥 Demo Evaluation ({pendingDemos.length})
+          </button>
         </div>
       )}
       <nav className="flex-1 overflow-y-auto py-3 px-2 space-y-0.5">
@@ -225,16 +246,20 @@ function TeacherLayout({ user, onLogout }: { user: any; onLogout: () => void }) 
         </div>
 
         <div className="flex-1 overflow-y-auto">
-          <TeacherDashboardPage
-            user={user}
-            mappings={mappings}
-            activeTab={activeTab}
-            activeGroup={activeGroup}
-            academicYear={academicYear}
-            setAcademicYear={setAcademicYear}
-            lockYearSelector={mustSelfMap}
-            onMappingsSaved={handleMappingsSaved}
-          />
+          {activeTab === 'demo_evaluation' ? (
+            <DemoEvaluationPage assignments={pendingDemos} onSubmitted={loadPendingDemos} />
+          ) : (
+            <TeacherDashboardPage
+              user={user}
+              mappings={mappings}
+              activeTab={activeTab}
+              activeGroup={activeGroup}
+              academicYear={academicYear}
+              setAcademicYear={setAcademicYear}
+              lockYearSelector={mustSelfMap}
+              onMappingsSaved={handleMappingsSaved}
+            />
+          )}
         </div>
       </div>
     </div>

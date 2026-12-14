@@ -232,7 +232,8 @@ export default function UserManagementPage() {
   const admins = users.filter(u => u.role === "admin");
   const ahms = users.filter(u => u.role === "ahm");
   const principals = users.filter(u => u.role === "principal");
-  const staffAccounts = [...principals, ...ahms, ...admins];
+  const chairmen = users.filter(u => u.role === "chairman");
+  const staffAccounts = [...principals, ...chairmen, ...ahms, ...admins];
 
   const yearStats = assignmentsReady && Object.keys(assignments).length > 0 ? {
     total: allActiveTeachers.length,
@@ -648,6 +649,7 @@ export default function UserManagementPage() {
                     <option value="admin">Admin</option>
                     <option value="principal">Principal</option>
                     <option value="hr">HR</option>
+                    <option value="chairman">Chairman</option>
                   </select>
                 </div>
                 <div>
@@ -1157,8 +1159,8 @@ export default function UserManagementPage() {
                         </div>
                       </td>
                       <td className="px-3 py-2.5">
-                        <span className={`px-2 py-0.5 rounded text-xs font-semibold ${u.role==="principal"?"bg-purple-100 text-purple-700":u.role==="ahm"?"bg-teal-100 text-teal-700":"bg-blue-100 text-blue-700"}`}>
-                          {u.role==="principal"?"Principal":u.role==="ahm"?"AHM":"Admin"}
+                        <span className={`px-2 py-0.5 rounded text-xs font-semibold ${u.role==="principal"?"bg-purple-100 text-purple-700":u.role==="chairman"?"bg-amber-100 text-amber-700":u.role==="ahm"?"bg-teal-100 text-teal-700":"bg-blue-100 text-blue-700"}`}>
+                          {u.role==="principal"?"Principal":u.role==="chairman"?"Chairman":u.role==="ahm"?"AHM":"Admin"}
                         </span>
                       </td>
                       <td className="px-3 py-2.5 text-gray-500">{u.email||"—"}</td>
@@ -1349,6 +1351,7 @@ export default function UserManagementPage() {
                     <option value="admin">Admin</option>
                     <option value="principal">Principal</option>
                     <option value="hr">HR</option>
+                    <option value="chairman">Chairman</option>
                   </select>
                 </div>
                 <div>
