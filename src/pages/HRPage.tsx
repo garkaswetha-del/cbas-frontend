@@ -1248,11 +1248,8 @@ function HiringProcessTab() {
   const [batches, setBatches] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
+  // Which candidate's full "Hiring Progress" modal is open, if any.
   const [expanded, setExpanded] = useState<string | null>(null);
-  // While one candidate is expanded, everyone else collapses into a one-line summary
-  // instead of staying listed in full — keeps the screen focused on just that candidate.
-  const [showAllWhileExpanded, setShowAllWhileExpanded] = useState(false);
-  useEffect(() => { setShowAllWhileExpanded(false); }, [expanded]);
 
   const [batchTab, setBatchTab] = useState<string>(""); // "" = All, "unassigned" = no batch, else batch id
 
@@ -1824,174 +1821,203 @@ function HiringProcessTab() {
               </tr>
             </thead>
             <tbody>
-              {(expanded && !showAllWhileExpanded ? filtered.filter(r => r.applicant.id === expanded) : filtered).map(({ applicant: a, interview: iv }) => {
+              {filtered.map(({ applicant: a, interview: iv }) => {
                 const step = stepFor(iv);
                 const roundToSchedule = roundNeedingSchedule(step);
                 const f = roundToSchedule ? fieldFor(a, iv, roundToSchedule) : null;
                 return (
-                  <Fragment key={a.id}>
-                    <tr className="border-b border-gray-100 hover:bg-gray-50 cursor-pointer" onClick={() => setExpanded(expanded === a.id ? null : a.id)}>
-                      <td className="px-3 py-2 font-medium text-gray-800"><Avatar src={a.photo} name={a.name} />{a.name || "—"}</td>
-                      <td className="px-3 py-2">{a.subject_applied_for || "—"}</td>
-                      <td className="px-3 py-2">{(a.school_stage && a.school_stage.length) ? a.school_stage.join(", ") : "—"}</td>
-                      <td className="px-3 py-2">{(a.grade && a.grade.length) ? a.grade.join(", ") : "—"}</td>
-                      <td className="px-3 py-2">{a.qualification || "—"}</td>
-                      <td className="px-3 py-2">{a.experience_years ? `${a.experience_years} yrs` : "—"}</td>
-                      <td className="px-3 py-2 text-center">
-                        {roundToSchedule && f ? (
-                          <div className="flex items-center gap-1 justify-center flex-wrap" onClick={e => e.stopPropagation()}>
-                            <span className="text-[10px] text-gray-400 font-medium">{ROUND_LABELS[roundToSchedule]}:</span>
-                            <input type="date" value={f.date} onChange={e => setField(a, iv, roundToSchedule, "date", e.target.value)}
-                              className="border border-gray-300 rounded px-1.5 py-1 text-xs w-32" />
-                            <input value={f.time} onChange={e => setField(a, iv, roundToSchedule, "time", e.target.value)} placeholder="Time"
-                              className="border border-gray-300 rounded px-1.5 py-1 text-xs w-16" />
-                            <button onClick={() => scheduleFor(a, iv, roundToSchedule)} disabled={scheduling === `${a.id}__${roundToSchedule}`}
-                              className="px-2 py-1 bg-indigo-600 text-white rounded hover:bg-indigo-700 disabled:opacity-50 text-xs font-medium whitespace-nowrap">
-                              {scheduling === `${a.id}__${roundToSchedule}` ? "..." : "📅 Schedule"}
-                            </button>
-                          </div>
-                        ) : (
-                          <span className={`px-2 py-0.5 rounded-full font-medium ${STEP_COLORS[step]}`}>{STEP_LABELS[step]}</span>
-                        )}
-                      </td>
-                    </tr>
-                    {expanded === a.id && (() => {
-                      return (
-                      <tr className="bg-indigo-50/30">
-                        <td colSpan={7} className="px-4 py-4">
-                          <div className="space-y-4 max-w-3xl">
-                            <button onClick={() => setEditingCandidate(a)} className="text-xs text-indigo-600 hover:text-indigo-800 underline font-medium">
-                              ✏️ Edit Candidate Details
-                            </button>
-
-                            {/* Step 1: Written round */}
-                            {renderRoundStep(a, iv, "written", 1)}
-
-                            {/* Step 2: Oral round — unlocked once Written is attended (or overridden) */}
-                            {(iv?.written_attended === true || iv?.written_proceed_anyway) && renderRoundStep(a, iv, "oral", 2)}
-
-                            {/* Step 3: Demo round — unlocked once Oral is attended (or overridden) */}
-                            {(iv?.oral_attended === true || iv?.oral_proceed_anyway) && renderRoundStep(a, iv, "demo", 3)}
-
-                            {/* Step 4: Decision — unlocked once Demo is attended */}
-                            {iv && iv.demo_attended === true && (
-                              <div className="flex gap-3">
-                                <div className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${iv.result !== "pending" ? "bg-green-500 text-white" : "bg-indigo-600 text-white"}`}>
-                                  {iv.result !== "pending" ? "✓" : "4"}
-                                </div>
-                                <div className="flex-1 pb-1">
-                                  <p className="text-xs font-bold text-gray-600 mb-1.5">Decision</p>
-                                  {iv.result === "pending" || resultOpen.has(iv.id) ? (
-                                    <span className="inline-flex gap-1 items-center">
-                                      <button onClick={() => { trySelect(a, iv); toggleSet(resultOpen, setResultOpen, iv.id); }} disabled={deciding === iv.id} className="px-2 py-1 bg-green-100 text-green-700 rounded hover:bg-green-200 disabled:opacity-50 text-xs">Select</button>
-                                      <button onClick={() => { decide(a, iv, "hold"); toggleSet(resultOpen, setResultOpen, iv.id); }} disabled={deciding === iv.id} className="px-2 py-1 bg-yellow-100 text-yellow-700 rounded hover:bg-yellow-200 disabled:opacity-50 text-xs">Hold</button>
-                                      <button onClick={() => { decide(a, iv, "rejected"); toggleSet(resultOpen, setResultOpen, iv.id); }} disabled={deciding === iv.id} className="px-2 py-1 bg-red-100 text-red-700 rounded hover:bg-red-200 disabled:opacity-50 text-xs">Reject</button>
-                                      {iv.result !== "pending" && <button onClick={() => toggleSet(resultOpen, setResultOpen, iv.id)} className="text-xs text-gray-400 underline">Cancel</button>}
-                                    </span>
-                                  ) : (
-                                    <div className="flex items-center justify-between flex-wrap gap-2">
-                                      <p className="text-xs text-gray-700">Result: <span className="font-semibold capitalize">{iv.result}</span></p>
-                                      <button onClick={() => toggleSet(resultOpen, setResultOpen, iv.id)} className="text-xs text-indigo-600 underline">✏️ Edit</button>
-                                    </div>
-                                  )}
-                                </div>
-                              </div>
-                            )}
-
-                            {/* Step 5: Joining & Appointment Letter */}
-                            {iv && iv.result === "selected" && (
-                              <div className="flex gap-3">
-                                <div className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${a.joined ? "bg-green-500 text-white" : "bg-indigo-600 text-white"}`}>
-                                  {a.joined ? "✓" : "5"}
-                                </div>
-                                <div className="flex-1 pb-1">
-                                  <p className="text-xs font-bold text-gray-600 mb-1.5">Joining</p>
-                                  <div className="flex flex-wrap gap-3 items-end">
-                                    <div>
-                                      <label className="block text-[10px] text-gray-400">Joining Date</label>
-                                      <input type="date" value={a.joining_date ? a.joining_date.slice(0, 10) : ""}
-                                        onChange={e => setJoining(a, { joining_date: e.target.value })}
-                                        className="border border-gray-300 rounded px-2 py-1 text-xs" />
-                                    </div>
-                                    <label className="flex items-center gap-1 text-xs text-gray-700 pb-1.5">
-                                      <input type="checkbox" checked={!!a.joined}
-                                        onChange={e => setJoining(a, { joined: e.target.checked })}
-                                        className="w-3.5 h-3.5 accent-indigo-600" />
-                                      Joined
-                                    </label>
-                                    {savingJoin === a.id && <span className="text-[10px] text-gray-400">Saving...</span>}
-                                    <button onClick={() => generateLetter(a)} disabled={!a.joined || generatingLetter === a.id}
-                                      title={!a.joined ? "Mark as joined first" : ""}
-                                      className="px-3 py-1 bg-purple-600 text-white rounded hover:bg-purple-700 disabled:opacity-50 text-xs font-medium">
-                                      {generatingLetter === a.id ? "..." : a.appointment_letter ? "🔄 Regenerate Appointment Letter" : "📄 Generate Appointment Letter"}
-                                    </button>
-                                  </div>
-                                </div>
-                              </div>
-                            )}
-                          </div>
-
-                          {/* Separate tool, not part of the sequential flow — usable anytime */}
-                          <div className="mt-4 pt-3 border-t border-dashed border-gray-300 max-w-3xl">
-                            <button onClick={() => toggleSet(questionsOpen, setQuestionsOpen, a.id)}
-                              className="text-xs font-bold text-purple-700 bg-purple-50 border border-purple-200 rounded-lg px-3 py-1.5 flex items-center gap-1.5 hover:bg-purple-100">
-                              🤖 NCF Interview Questions <span>{questionsOpen.has(a.id) ? "▲ Hide" : "▼ Show"}</span>
-                            </button>
-                            {questionsOpen.has(a.id) && (
-                              <div className="mt-2">
-                                <div className="flex flex-wrap gap-2 items-center mb-2">
-                                  <input value={overrideFor(a).subject} onChange={e => setOverride(a, "subject", e.target.value)} placeholder="Subject"
-                                    title="Subject (override if blank or wrong)" className="border border-gray-300 rounded px-2 py-1 text-xs w-28" />
-                                  <select value={overrideFor(a).stage} onChange={e => setOverride(a, "stage", e.target.value)}
-                                    title="Stage (override if blank or wrong)" className="border border-gray-300 rounded px-2 py-1 text-xs w-28">
-                                    <option value="">Stage</option>
-                                    {PROCESS_STAGES.map(s => <option key={s} value={s}>{s}</option>)}
-                                  </select>
-                                  <button onClick={() => genQuestions(a)} disabled={loadingQuestions === a.id}
-                                    className="px-2 py-1 bg-purple-100 text-purple-700 rounded hover:bg-purple-200 disabled:opacity-50 text-xs">
-                                    {loadingQuestions === a.id ? "Generating..." : questionsMap[a.id] ? "🔄 Regenerate" : "🤖 Generate"}
-                                  </button>
-                                </div>
-                                {questionsMap[a.id] && (
-                                  questionsMap[a.id].length === 0 ? (
-                                    <p className="text-gray-400 text-xs">No questions generated — check the Groq API key is configured.</p>
-                                  ) : (
-                                    <ol className="list-decimal list-inside space-y-2 text-gray-700 bg-purple-50 rounded p-3">
-                                      {questionsMap[a.id].map((q, i) => (
-                                        <li key={i}>
-                                          <span className="font-medium">{q.question}</span>
-                                          {q.expected_answer && (
-                                            <div className="ml-5 mt-1 text-gray-600 bg-white rounded border border-purple-200 px-2 py-1">
-                                              <span className="font-semibold text-purple-700">Expected answer: </span>{q.expected_answer}
-                                            </div>
-                                          )}
-                                        </li>
-                                      ))}
-                                    </ol>
-                                  )
-                                )}
-                              </div>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                      );
-                    })()}
-                  </Fragment>
+                  <tr key={a.id} className="border-b border-gray-100 hover:bg-gray-50 cursor-pointer" onClick={() => setExpanded(a.id)}>
+                    <td className="px-3 py-2 font-medium text-gray-800"><Avatar src={a.photo} name={a.name} />{a.name || "—"}</td>
+                    <td className="px-3 py-2">{a.subject_applied_for || "—"}</td>
+                    <td className="px-3 py-2">{(a.school_stage && a.school_stage.length) ? a.school_stage.join(", ") : "—"}</td>
+                    <td className="px-3 py-2">{(a.grade && a.grade.length) ? a.grade.join(", ") : "—"}</td>
+                    <td className="px-3 py-2">{a.qualification || "—"}</td>
+                    <td className="px-3 py-2">{a.experience_years ? `${a.experience_years} yrs` : "—"}</td>
+                    <td className="px-3 py-2 text-center">
+                      {roundToSchedule && f ? (
+                        <div className="flex items-center gap-1 justify-center flex-wrap" onClick={e => e.stopPropagation()}>
+                          <span className="text-[10px] text-gray-400 font-medium">{ROUND_LABELS[roundToSchedule]}:</span>
+                          <input type="date" value={f.date} onChange={e => setField(a, iv, roundToSchedule, "date", e.target.value)}
+                            className="border border-gray-300 rounded px-1.5 py-1 text-xs w-32" />
+                          <input value={f.time} onChange={e => setField(a, iv, roundToSchedule, "time", e.target.value)} placeholder="Time"
+                            className="border border-gray-300 rounded px-1.5 py-1 text-xs w-16" />
+                          <button onClick={() => scheduleFor(a, iv, roundToSchedule)} disabled={scheduling === `${a.id}__${roundToSchedule}`}
+                            className="px-2 py-1 bg-indigo-600 text-white rounded hover:bg-indigo-700 disabled:opacity-50 text-xs font-medium whitespace-nowrap">
+                            {scheduling === `${a.id}__${roundToSchedule}` ? "..." : "📅 Schedule"}
+                          </button>
+                        </div>
+                      ) : (
+                        <span className={`px-2 py-0.5 rounded-full font-medium ${STEP_COLORS[step]}`}>{STEP_LABELS[step]}</span>
+                      )}
+                    </td>
+                  </tr>
                 );
               })}
-              {expanded && !showAllWhileExpanded && filtered.length > 1 && (
-                <tr>
-                  <td colSpan={7} className="px-3 py-2 text-center text-xs text-gray-400 bg-gray-50">
-                    {filtered.length - 1} other candidate(s) hidden while you're focused on this one —{" "}
-                    <button onClick={() => setShowAllWhileExpanded(true)} className="text-indigo-600 underline font-medium">Show all</button>
-                  </td>
-                </tr>
-              )}
             </tbody>
           </table>
         )}
       </div>
+
+      {expanded && (() => {
+        const row = rows.find(r => r.applicant.id === expanded);
+        if (!row) return null;
+        const { applicant: a, interview: iv } = row;
+        const tracker: [string, string, boolean, boolean][] = [
+          ["written", "Written", iv?.written_attended === true, iv?.written_attended === false && !iv?.written_proceed_anyway],
+          ["oral", "Oral", iv?.oral_attended === true, iv?.oral_attended === false && !iv?.oral_proceed_anyway],
+          ["demo", "Demo", iv?.demo_attended === true, iv?.demo_attended === false],
+          ["decision", "Decision", !!iv?.result && iv.result !== "pending" && iv.result !== "rejected", iv?.result === "rejected"],
+          ["joining", "Joining", !!a.joined, false],
+        ];
+        return (
+          <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4" onClick={() => setExpanded(null)}>
+            <div className="bg-white rounded-xl shadow-xl w-full max-w-4xl max-h-[92vh] flex flex-col" onClick={e => e.stopPropagation()}>
+              <div className="flex items-start justify-between px-4 py-3 border-b border-gray-200">
+                <div className="flex items-center gap-3">
+                  <Avatar src={a.photo} name={a.name} />
+                  <div>
+                    <h3 className="text-sm font-bold text-gray-800">{a.name || "Candidate"}</h3>
+                    <p className="text-xs text-gray-400">
+                      {a.subject_applied_for || "—"}
+                      {a.school_stage?.length ? ` · ${a.school_stage.join(", ")}` : ""}
+                      {a.grade?.length ? ` · ${a.grade.join(", ")}` : ""}
+                      {a.branch ? ` · ${a.branch}` : ""}
+                    </p>
+                    <button onClick={() => setEditingCandidate(a)} className="text-xs text-indigo-600 hover:text-indigo-800 underline font-medium mt-0.5">
+                      ✏️ Edit Candidate Details
+                    </button>
+                  </div>
+                </div>
+                <button onClick={() => setExpanded(null)} className="text-gray-400 hover:text-gray-600 text-lg leading-none px-2">✕</button>
+              </div>
+
+              <div className="flex items-center gap-1 px-4 py-2 border-b border-gray-100 overflow-x-auto">
+                {tracker.map(([key, label, done, failed], idx) => (
+                  <Fragment key={key}>
+                    <span className={`px-2 py-0.5 rounded-full text-[11px] font-medium whitespace-nowrap ${failed ? "bg-red-100 text-red-700" : done ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-500"}`}>
+                      {failed ? "✗" : done ? "✓" : "•"} {label}
+                    </span>
+                    {idx < tracker.length - 1 && <span className="text-gray-300 text-xs">→</span>}
+                  </Fragment>
+                ))}
+              </div>
+
+              <div className="p-4 overflow-y-auto">
+                <div className="space-y-4 max-w-3xl">
+                  {/* Step 1: Written round */}
+                  {renderRoundStep(a, iv, "written", 1)}
+
+                  {/* Step 2: Oral round — unlocked once Written is attended (or overridden) */}
+                  {(iv?.written_attended === true || iv?.written_proceed_anyway) && renderRoundStep(a, iv, "oral", 2)}
+
+                  {/* Step 3: Demo round — unlocked once Oral is attended (or overridden) */}
+                  {(iv?.oral_attended === true || iv?.oral_proceed_anyway) && renderRoundStep(a, iv, "demo", 3)}
+
+                  {/* Step 4: Decision — unlocked once Demo is attended */}
+                  {iv && iv.demo_attended === true && (
+                    <div className="flex gap-3">
+                      <div className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${iv.result !== "pending" ? "bg-green-500 text-white" : "bg-indigo-600 text-white"}`}>
+                        {iv.result !== "pending" ? "✓" : "4"}
+                      </div>
+                      <div className="flex-1 pb-1">
+                        <p className="text-xs font-bold text-gray-600 mb-1.5">Decision</p>
+                        {iv.result === "pending" || resultOpen.has(iv.id) ? (
+                          <span className="inline-flex gap-1 items-center">
+                            <button onClick={() => { trySelect(a, iv); toggleSet(resultOpen, setResultOpen, iv.id); }} disabled={deciding === iv.id} className="px-2 py-1 bg-green-100 text-green-700 rounded hover:bg-green-200 disabled:opacity-50 text-xs">Select</button>
+                            <button onClick={() => { decide(a, iv, "hold"); toggleSet(resultOpen, setResultOpen, iv.id); }} disabled={deciding === iv.id} className="px-2 py-1 bg-yellow-100 text-yellow-700 rounded hover:bg-yellow-200 disabled:opacity-50 text-xs">Hold</button>
+                            <button onClick={() => { decide(a, iv, "rejected"); toggleSet(resultOpen, setResultOpen, iv.id); }} disabled={deciding === iv.id} className="px-2 py-1 bg-red-100 text-red-700 rounded hover:bg-red-200 disabled:opacity-50 text-xs">Reject</button>
+                            {iv.result !== "pending" && <button onClick={() => toggleSet(resultOpen, setResultOpen, iv.id)} className="text-xs text-gray-400 underline">Cancel</button>}
+                          </span>
+                        ) : (
+                          <div className="flex items-center justify-between flex-wrap gap-2">
+                            <p className="text-xs text-gray-700">Result: <span className="font-semibold capitalize">{iv.result}</span></p>
+                            <button onClick={() => toggleSet(resultOpen, setResultOpen, iv.id)} className="text-xs text-indigo-600 underline">✏️ Edit</button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Step 5: Joining & Appointment Letter */}
+                  {iv && iv.result === "selected" && (
+                    <div className="flex gap-3">
+                      <div className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${a.joined ? "bg-green-500 text-white" : "bg-indigo-600 text-white"}`}>
+                        {a.joined ? "✓" : "5"}
+                      </div>
+                      <div className="flex-1 pb-1">
+                        <p className="text-xs font-bold text-gray-600 mb-1.5">Joining</p>
+                        <div className="flex flex-wrap gap-3 items-end">
+                          <div>
+                            <label className="block text-[10px] text-gray-400">Joining Date</label>
+                            <input type="date" value={a.joining_date ? a.joining_date.slice(0, 10) : ""}
+                              onChange={e => setJoining(a, { joining_date: e.target.value })}
+                              className="border border-gray-300 rounded px-2 py-1 text-xs" />
+                          </div>
+                          <label className="flex items-center gap-1 text-xs text-gray-700 pb-1.5">
+                            <input type="checkbox" checked={!!a.joined}
+                              onChange={e => setJoining(a, { joined: e.target.checked })}
+                              className="w-3.5 h-3.5 accent-indigo-600" />
+                            Joined
+                          </label>
+                          {savingJoin === a.id && <span className="text-[10px] text-gray-400">Saving...</span>}
+                          <button onClick={() => generateLetter(a)} disabled={!a.joined || generatingLetter === a.id}
+                            title={!a.joined ? "Mark as joined first" : ""}
+                            className="px-3 py-1 bg-purple-600 text-white rounded hover:bg-purple-700 disabled:opacity-50 text-xs font-medium">
+                            {generatingLetter === a.id ? "..." : a.appointment_letter ? "🔄 Regenerate Appointment Letter" : "📄 Generate Appointment Letter"}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Separate tool, not part of the sequential flow — usable anytime */}
+                <div className="mt-4 pt-3 border-t border-dashed border-gray-300 max-w-3xl">
+                  <button onClick={() => toggleSet(questionsOpen, setQuestionsOpen, a.id)}
+                    className="text-xs font-bold text-purple-700 bg-purple-50 border border-purple-200 rounded-lg px-3 py-1.5 flex items-center gap-1.5 hover:bg-purple-100">
+                    🤖 NCF Interview Questions <span>{questionsOpen.has(a.id) ? "▲ Hide" : "▼ Show"}</span>
+                  </button>
+                  {questionsOpen.has(a.id) && (
+                    <div className="mt-2">
+                      <div className="flex flex-wrap gap-2 items-center mb-2">
+                        <input value={overrideFor(a).subject} onChange={e => setOverride(a, "subject", e.target.value)} placeholder="Subject"
+                          title="Subject (override if blank or wrong)" className="border border-gray-300 rounded px-2 py-1 text-xs w-28" />
+                        <select value={overrideFor(a).stage} onChange={e => setOverride(a, "stage", e.target.value)}
+                          title="Stage (override if blank or wrong)" className="border border-gray-300 rounded px-2 py-1 text-xs w-28">
+                          <option value="">Stage</option>
+                          {PROCESS_STAGES.map(s => <option key={s} value={s}>{s}</option>)}
+                        </select>
+                        <button onClick={() => genQuestions(a)} disabled={loadingQuestions === a.id}
+                          className="px-2 py-1 bg-purple-100 text-purple-700 rounded hover:bg-purple-200 disabled:opacity-50 text-xs">
+                          {loadingQuestions === a.id ? "Generating..." : questionsMap[a.id] ? "🔄 Regenerate" : "🤖 Generate"}
+                        </button>
+                      </div>
+                      {questionsMap[a.id] && (
+                        questionsMap[a.id].length === 0 ? (
+                          <p className="text-gray-400 text-xs">No questions generated — check the Groq API key is configured.</p>
+                        ) : (
+                          <ol className="list-decimal list-inside space-y-2 text-gray-700 bg-purple-50 rounded p-3">
+                            {questionsMap[a.id].map((q, i) => (
+                              <li key={i}>
+                                <span className="font-medium">{q.question}</span>
+                                {q.expected_answer && (
+                                  <div className="ml-5 mt-1 text-gray-600 bg-white rounded border border-purple-200 px-2 py-1">
+                                    <span className="font-semibold text-purple-700">Expected answer: </span>{q.expected_answer}
+                                  </div>
+                                )}
+                              </li>
+                            ))}
+                          </ol>
+                        )
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {showRemarksModal && (
         <ManageRemarksModal remarks={remarks} onClose={() => setShowRemarksModal(false)} onChange={loadRemarks} />
