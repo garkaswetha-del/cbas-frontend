@@ -142,7 +142,10 @@ function BreakdownCard({ title, data, onSelect }: { title: string; data: Record<
 }
 
 // Shows the actual people/interviews behind a clicked stat, breakdown row, or matrix cell
-function DrillModal({ drill, onClose }: { drill: { title: string; kind: "applicants" | "interviews"; rows: any[] }; onClose: () => void }) {
+function DrillModal({ drill, batches, onClose, onAnyChange }: { drill: { title: string; kind: "applicants" | "interviews"; rows: any[] }; batches: any[]; onClose: () => void; onAnyChange: () => void }) {
+  // Clicking any row here opens that one candidate's full record — editable, right
+  // in the dashboard — instead of just a flat read-only line in this list.
+  const [selected, setSelected] = useState<{ applicant: any; interview?: any } | null>(null);
   return (
     <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={onClose}>
       <div className="bg-white rounded-xl shadow-xl w-full max-w-3xl max-h-[85vh] flex flex-col" onClick={e => e.stopPropagation()}>
@@ -168,7 +171,7 @@ function DrillModal({ drill, onClose }: { drill: { title: string; kind: "applica
               </thead>
               <tbody>
                 {drill.rows.map((a: any) => (
-                  <tr key={a.id} className="border-b border-gray-100">
+                  <tr key={a.id} className="border-b border-gray-100 hover:bg-gray-50 cursor-pointer" onClick={() => setSelected({ applicant: a })} title="Click to see full details">
                     <td className="px-3 py-2 font-medium text-gray-800"><Avatar src={a.photo} name={a.name} />{a.name || "—"}</td>
                     <td className="px-3 py-2">{a.branch || "—"}</td>
                     <td className="px-3 py-2">{a.subject_applied_for || "—"}</td>
@@ -204,7 +207,7 @@ function DrillModal({ drill, onClose }: { drill: { title: string; kind: "applica
                     return <span>{fmtDate(date)} {attended === true ? "✅" : attended === false ? "❌" : ""}</span>;
                   };
                   return (
-                    <tr key={i.id} className="border-b border-gray-100">
+                    <tr key={i.id} className="border-b border-gray-100 hover:bg-gray-50 cursor-pointer" onClick={() => i.applicant && setSelected({ applicant: i.applicant, interview: i })} title={i.applicant ? "Click to see full details" : undefined}>
                       <td className="px-3 py-2 font-medium text-gray-800">{i.applicant?.name || "—"}</td>
                       <td className="px-3 py-2 text-center whitespace-nowrap">{roundCell("written")}</td>
                       <td className="px-3 py-2 text-center whitespace-nowrap">{roundCell("oral")}</td>
@@ -216,6 +219,224 @@ function DrillModal({ drill, onClose }: { drill: { title: string; kind: "applica
               </tbody>
             </table>
           )}
+        </div>
+      </div>
+      {selected && (
+        <CandidateEditModal
+          applicant={selected.applicant}
+          batches={batches}
+          interview={selected.interview}
+          onClose={() => setSelected(null)}
+          onSaved={() => { setSelected(null); onAnyChange(); }}
+        />
+      )}
+    </div>
+  );
+}
+
+// The one shared "focused candidate" view — every applicant field, from application
+// through joining, editable in one place. Used from the Dashboard drill-down,
+// Applications, and Hiring Process alike so there's a single edit surface instead of
+// three different partial ones. Opens as a modal, so everyone else on screen is
+// hidden behind it rather than cluttering the view.
+function CandidateEditModal({ applicant, batches, interview, onClose, onSaved }: {
+  applicant: any; batches: any[]; interview?: any; onClose: () => void; onSaved: (updated: any) => void;
+}) {
+  const [form, setForm] = useState<any>({ ...applicant, school_stage: applicant.school_stage || [], grade: applicant.grade || [] });
+  const [saving, setSaving] = useState(false);
+  const [err, setErr] = useState("");
+  const set = (k: string, v: any) => setForm((f: any) => ({ ...f, [k]: v }));
+
+  const save = async () => {
+    setSaving(true); setErr("");
+    const payload = {
+      name: form.name, email: form.email, contact_no: form.contact_no, address: form.address, locality: form.locality,
+      qualification: form.qualification, experience_years: form.experience_years === "" ? null : form.experience_years,
+      experience_detail: form.experience_detail, skills: form.skills,
+      guardian_name: form.guardian_name, religion: form.religion, caste: form.caste,
+      previous_salary: form.previous_salary === "" ? null : form.previous_salary,
+      expected_salary: form.expected_salary === "" ? null : form.expected_salary,
+      subject_applied_for: form.subject_applied_for, school_stage: form.school_stage, grade: form.grade,
+      branch: form.branch, batch_id: form.batch_id || null, source_portal: form.source_portal, photo: form.photo,
+      background_verified: !!form.background_verified, background_verified_notes: form.background_verified_notes,
+      salary_slip_verified: !!form.salary_slip_verified, salary_slip_verified_notes: form.salary_slip_verified_notes,
+      previous_employer_verified: !!form.previous_employer_verified, previous_employer_verified_notes: form.previous_employer_verified_notes,
+      induction_override: form.induction_override === undefined ? null : form.induction_override,
+      joined: !!form.joined, joining_date: form.joining_date || null,
+    };
+    try {
+      const r = await axios.patch(`${API}/hr/applicants/${applicant.id}`, payload);
+      onSaved({ ...applicant, ...payload, ...r.data });
+    } catch { setErr("❌ Error saving changes"); setSaving(false); return; }
+    setSaving(false);
+  };
+
+  return (
+    <div className="fixed inset-0 bg-black/60 z-[60] flex items-center justify-center p-4" onClick={onClose}>
+      <div className="bg-white rounded-xl shadow-xl w-full max-w-3xl max-h-[90vh] flex flex-col" onClick={e => e.stopPropagation()}>
+        <div className="flex items-center justify-between px-4 py-3 border-b border-gray-200">
+          <h3 className="text-sm font-bold text-gray-700">{form.name || "Candidate"}</h3>
+          <button onClick={onClose} className="text-gray-400 hover:text-gray-600 text-lg leading-none px-2">✕</button>
+        </div>
+
+        <div className="p-4 space-y-4 overflow-y-auto">
+          <section>
+            <h4 className="text-xs font-bold text-gray-500 uppercase mb-2">Application Details</h4>
+            <div className="grid grid-cols-2 gap-3">
+              {([
+                ["name", "Name"], ["email", "Email"], ["contact_no", "Contact No"], ["locality", "Locality"],
+                ["qualification", "Qualification"], ["experience_years", "Experience (years)"],
+                ["subject_applied_for", "Subject Applying For"], ["skills", "Skills"],
+                ["guardian_name", "Father/Husband Name"], ["religion", "Religion"], ["caste", "Caste"],
+                ["previous_salary", "Previous Salary"], ["expected_salary", "Expected Salary"], ["source_portal", "Source Portal"],
+              ] as const).map(([key, label]) => (
+                <div key={key}>
+                  <label className="text-xs text-gray-500 block mb-1">{label}</label>
+                  <input value={form[key] ?? ""} onChange={e => set(key, e.target.value)}
+                    className="border border-gray-300 rounded px-2 py-1.5 text-xs w-full" />
+                </div>
+              ))}
+              <div className="col-span-2">
+                <label className="text-xs text-gray-500 block mb-1">Address</label>
+                <input value={form.address ?? ""} onChange={e => set("address", e.target.value)}
+                  className="border border-gray-300 rounded px-2 py-1.5 text-xs w-full" />
+              </div>
+              <div className="col-span-2">
+                <label className="text-xs text-gray-500 block mb-1">Experience Detail</label>
+                <textarea value={form.experience_detail ?? ""} onChange={e => set("experience_detail", e.target.value)} rows={2}
+                  className="border border-gray-300 rounded px-2 py-1.5 text-xs w-full" />
+              </div>
+              <div>
+                <label className="text-xs text-gray-500 block mb-1">Branch</label>
+                <select value={form.branch || ""} onChange={e => set("branch", e.target.value)}
+                  className="border border-gray-300 rounded px-2 py-1.5 text-xs w-full">
+                  <option value="">— Select —</option>
+                  <option value="Nanjangudu">Nanjangudu</option>
+                  <option value="KR Nagar">KR Nagar</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-xs text-gray-500 block mb-1">Batch</label>
+                <select value={form.batch_id || ""} onChange={e => set("batch_id", e.target.value)}
+                  className="border border-gray-300 rounded px-2 py-1.5 text-xs w-full">
+                  <option value="">— Unassigned —</option>
+                  {batches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="text-xs text-gray-500 block mb-1">Photo</label>
+                <div className="flex items-center gap-2">
+                  {form.photo && <img src={form.photo} alt="" className="w-8 h-8 rounded-full object-cover border border-gray-200" />}
+                  <input type="file" accept="image/*" onChange={e => {
+                    const file = e.target.files?.[0]; if (!file) return;
+                    const reader = new FileReader();
+                    reader.onload = ev => set("photo", ev.target?.result as string);
+                    reader.readAsDataURL(file);
+                  }} className="text-xs" />
+                </div>
+              </div>
+              <div className="col-span-2">
+                <label className="text-xs text-gray-500 block mb-1">Stage(s) Applying For</label>
+                <div className="flex flex-wrap gap-2 border border-gray-300 rounded px-2 py-1.5">
+                  {SCHOOL_STAGES.map(s => (
+                    <label key={s} className="flex items-center gap-1 text-xs text-gray-700">
+                      <input type="checkbox" checked={(form.school_stage || []).includes(s)}
+                        onChange={e => set("school_stage", e.target.checked ? [...(form.school_stage || []), s] : (form.school_stage || []).filter((x: string) => x !== s))}
+                        className="w-3.5 h-3.5 accent-indigo-600" />
+                      {s}
+                    </label>
+                  ))}
+                </div>
+              </div>
+              <div className="col-span-2">
+                <label className="text-xs text-gray-500 block mb-1">Grade(s) Applying For</label>
+                <div className="flex flex-wrap gap-2 border border-gray-300 rounded px-2 py-1.5">
+                  {GRADES.map(g => (
+                    <label key={g} className="flex items-center gap-1 text-xs text-gray-700">
+                      <input type="checkbox" checked={(form.grade || []).includes(g)}
+                        onChange={e => set("grade", e.target.checked ? [...(form.grade || []), g] : (form.grade || []).filter((x: string) => x !== g))}
+                        className="w-3.5 h-3.5 accent-indigo-600" />
+                      {g}
+                    </label>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section className="border-t border-gray-100 pt-3">
+            <h4 className="text-xs font-bold text-gray-500 uppercase mb-2">Verification</h4>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              {([
+                ["background_verified", "background_verified_notes", "Background Verification"],
+                ["salary_slip_verified", "salary_slip_verified_notes", "Salary Slip Verification"],
+                ["previous_employer_verified", "previous_employer_verified_notes", "Previous Employer Verification"],
+              ] as const).map(([checkField, notesField, label]) => (
+                <div key={checkField} className="bg-gray-50 border border-gray-200 rounded p-2">
+                  <label className="flex items-center gap-1.5 text-xs font-medium text-gray-700 mb-1">
+                    <input type="checkbox" checked={!!form[checkField]} onChange={e => set(checkField, e.target.checked)}
+                      className="w-3.5 h-3.5 accent-indigo-600" />
+                    {label}
+                  </label>
+                  <input value={form[notesField] || ""} onChange={e => set(notesField, e.target.value)} placeholder="Comment…"
+                    className="border border-gray-300 rounded px-1.5 py-1 text-xs w-full" />
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <section className="border-t border-gray-100 pt-3">
+            <h4 className="text-xs font-bold text-gray-500 uppercase mb-2">Induction &amp; Joining</h4>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs text-gray-500 block mb-1">Induction Completion</label>
+                <select value={form.induction_override === null || form.induction_override === undefined ? "" : String(form.induction_override)}
+                  onChange={e => set("induction_override", e.target.value === "" ? null : e.target.value === "true")}
+                  className="border border-gray-300 rounded px-2 py-1.5 text-xs w-full">
+                  <option value="">Auto (by video progress)</option>
+                  <option value="true">Mark Complete</option>
+                  <option value="false">Mark Incomplete</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-xs text-gray-500 block mb-1">Joining Date</label>
+                <input type="date" value={form.joining_date ? String(form.joining_date).slice(0, 10) : ""} onChange={e => set("joining_date", e.target.value)}
+                  className="border border-gray-300 rounded px-2 py-1.5 text-xs w-full" />
+              </div>
+              <div className="col-span-2">
+                <label className="flex items-center gap-2 text-xs text-gray-700">
+                  <input type="checkbox" checked={!!form.joined} onChange={e => set("joined", e.target.checked)} className="w-4 h-4 accent-indigo-600" />
+                  Candidate has joined
+                </label>
+              </div>
+            </div>
+          </section>
+
+          {interview && (
+            <section className="border-t border-gray-100 pt-3">
+              <h4 className="text-xs font-bold text-gray-500 uppercase mb-2">Hiring Progress (view here — edit rounds in Hiring Process tab)</h4>
+              <div className="grid grid-cols-3 gap-2 text-xs">
+                {(["written", "oral", "demo"] as const).map(round => (
+                  <div key={round} className="bg-gray-50 border border-gray-200 rounded p-2">
+                    <p className="font-semibold text-gray-600 capitalize mb-1">{round}</p>
+                    <p className="text-gray-500">Date: {interview[`${round}_date`] ? fmtDate(interview[`${round}_date`]) : "—"}</p>
+                    <p className="text-gray-500">Attended: {interview[`${round}_attended`] === true ? "Yes" : interview[`${round}_attended`] === false ? "No" : "—"}</p>
+                    <p className="text-gray-500">Marks: {interview[`${round}_marks`] ?? "—"}/{interview[`${round}_max`] ?? "—"}</p>
+                  </div>
+                ))}
+              </div>
+              <p className="text-xs text-gray-500 mt-1">Result: {interview.result || "—"}</p>
+            </section>
+          )}
+
+          {err && <p className="text-xs text-red-600">{err}</p>}
+        </div>
+
+        <div className="flex justify-end gap-2 px-4 py-3 border-t border-gray-200">
+          <button onClick={onClose} className="px-3 py-1.5 text-xs text-gray-600 hover:text-gray-800">Cancel</button>
+          <button onClick={save} disabled={saving} className="px-4 py-1.5 bg-indigo-600 text-white text-xs rounded-lg hover:bg-indigo-700 disabled:opacity-50 font-semibold">
+            {saving ? "Saving..." : "Save Changes"}
+          </button>
         </div>
       </div>
     </div>
@@ -257,12 +478,6 @@ function DashboardTab() {
   if (loading) return <div className="p-8 text-center text-gray-400 text-sm">Loading…</div>;
   if (!summary) return <div className="p-8 text-center text-gray-400 text-sm">Couldn't load dashboard data</div>;
 
-  const pipelineOrder = ["applied", "shortlisted", "interview_scheduled", "interviewed", "selected", "rejected", "hired"];
-  const pipelineData: Record<string, number> = {};
-  pipelineOrder.forEach(k => { pipelineData[STAGE_LABELS[k] || k] = summary.byPipelineStage[k] || 0; });
-  const labelToStage: Record<string, string> = {};
-  pipelineOrder.forEach(k => { labelToStage[STAGE_LABELS[k] || k] = k; });
-
   const showApplicants = (title: string, rows: any[]) => setDrill({ title, kind: "applicants", rows });
   const showInterviews = (title: string, rows: any[]) => setDrill({ title, kind: "interviews", rows });
 
@@ -297,21 +512,17 @@ function DashboardTab() {
         {batchFilter && <span className="text-xs text-gray-400">Showing {applicants.length} candidate(s) in this batch</span>}
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
         <StatCard label="Total Applicants" value={summary.totalApplicants} color="text-gray-800" onClick={() => showApplicants("All Applicants", applicants)} />
         <StatCard label="Shortlisted" value={summary.shortlisted} color="text-blue-600" onClick={() => showApplicants("Shortlisted", applicants.filter(a => a.is_shortlisted))} />
-        <StatCard label="Interviews Scheduled" value={summary.interviews.total} color="text-yellow-600" onClick={() => showInterviews("Interviews Scheduled", interviews)} />
         <StatCard label="Interviewed" value={summary.interviews.attended} color="text-purple-600" onClick={() => showInterviews("Interviewed (completed Written, Oral & Demo)", interviews.filter(i => i.demo_attended === true))} />
         <StatCard label="Selected" value={summary.selected} color="text-green-600" onClick={() => showApplicants("Selected", applicants.filter(a => a.stage === "selected"))} />
         <StatCard label="Joined" value={summary.joined} color="text-teal-600" onClick={() => showApplicants("Joined", applicants.filter(a => a.joined))} />
         <StatCard label="Hired" value={summary.hired} color="text-emerald-600" onClick={() => showApplicants("Hired", applicants.filter(a => a.stage === "hired"))} />
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <BreakdownCard title="By Branch" data={summary.byBranch} onSelect={key => showApplicants(`Branch: ${key}`, applicants.filter(a => (a.branch || "Unspecified") === key))} />
+      <div className="grid grid-cols-1 gap-4">
         <BreakdownCard title="By Subject Applied For" data={summary.bySubject} onSelect={key => showApplicants(`Subject: ${key}`, applicants.filter(a => (a.subject_applied_for || "Unspecified") === key))} />
-        <BreakdownCard title="By School Stage (a candidate covering multiple stages counts in each)" data={summary.byStage} onSelect={key => showApplicants(`Stage: ${key}`, applicants.filter(a => ((a.school_stage && a.school_stage.length) ? a.school_stage : ["Unspecified"]).includes(key)))} />
-        <BreakdownCard title="Pipeline Status" data={pipelineData} onSelect={label => showApplicants(`Pipeline: ${label}`, applicants.filter(a => (a.stage || "applied") === (labelToStage[label] || label)))} />
       </div>
 
       <div className="bg-white rounded-xl shadow border border-gray-200 p-4 overflow-x-auto">
@@ -371,7 +582,7 @@ function DashboardTab() {
         </div>
       </div>
 
-      {drill && <DrillModal drill={drill} onClose={() => setDrill(null)} />}
+      {drill && <DrillModal drill={drill} batches={batches} onClose={() => setDrill(null)} onAnyChange={load} />}
     </div>
   );
 }
@@ -409,6 +620,10 @@ function ApplicationsTab() {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   const [expanded, setExpanded] = useState<string | null>(null);
+  // While one candidate's row is expanded, everyone else collapses out of view
+  // instead of staying listed — keeps the screen focused on just that candidate.
+  const [showAllWhileExpanded, setShowAllWhileExpanded] = useState(false);
+  useEffect(() => { setShowAllWhileExpanded(false); }, [expanded]);
   const fileRef = useRef<HTMLInputElement>(null);
   const xlsxRef = useRef<HTMLInputElement>(null);
   const resumesRef = useRef<HTMLInputElement>(null);
@@ -417,7 +632,6 @@ function ApplicationsTab() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [viewingResume, setViewingResume] = useState<{ name: string; url: string } | null>(null);
   const [editing, setEditing] = useState<any | null>(null);
-  const [savingEdit, setSavingEdit] = useState(false);
   const [batches, setBatches] = useState<any[]>([]);
   const [showBatchModal, setShowBatchModal] = useState(false);
 
@@ -498,24 +712,9 @@ function ApplicationsTab() {
     setTimeout(() => setMessage(""), 3000);
   };
 
-  // Opens the edit form pre-filled with this applicant — used when the resume didn't
-  // clearly state the subject/stage (or got it wrong) and HR needs to set it by hand.
-  const openEdit = (a: any) => setEditing({ ...a, school_stage: a.school_stage || [], grade: a.grade || [] });
-
-  const saveEdit = async () => {
-    if (!editing) return;
-    setSavingEdit(true);
-    const { id, name, email, contact_no, locality, qualification, experience_years, subject_applied_for, school_stage, grade, branch, batch_id, photo } = editing;
-    const payload = { name, email, contact_no, locality, qualification, experience_years, subject_applied_for, school_stage, grade, branch, batch_id: batch_id || null, photo };
-    try {
-      const r = await axios.patch(`${API}/hr/applicants/${id}`, payload);
-      setApplicants(prev => prev.map(x => x.id === id ? { ...x, ...r.data } : x));
-      setMessage("✅ Applicant updated");
-      setEditing(null);
-    } catch { setMessage("❌ Error updating applicant"); }
-    setSavingEdit(false);
-    setTimeout(() => setMessage(""), 3000);
-  };
+  // Opens the full edit view for this candidate — every field, application through
+  // joining — not just subject/stage. Shared with Hiring Process and the Dashboard.
+  const openEdit = (a: any) => setEditing(a);
 
   const toggleSelect = (id: string) => {
     setSelected(prev => {
@@ -834,7 +1033,7 @@ function ApplicationsTab() {
               </tr>
             </thead>
             <tbody>
-              {applicants.map(a => (
+              {(expanded && !showAllWhileExpanded ? applicants.filter(x => x.id === expanded) : applicants).map(a => (
                 <Fragment key={a.id}>
                   <tr className="border-b border-gray-100 hover:bg-gray-50">
                     <td className="px-3 py-2 text-center">
@@ -925,6 +1124,14 @@ function ApplicationsTab() {
                   )}
                 </Fragment>
               ))}
+              {expanded && !showAllWhileExpanded && applicants.length > 1 && (
+                <tr>
+                  <td colSpan={14} className="px-3 py-2 text-center text-xs text-gray-400 bg-gray-50">
+                    {applicants.length - 1} other candidate(s) hidden while you're focused on this one —{" "}
+                    <button onClick={() => setShowAllWhileExpanded(true)} className="text-indigo-600 underline font-medium">Show all</button>
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         )}
@@ -952,96 +1159,17 @@ function ApplicationsTab() {
       )}
 
       {editing && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={() => setEditing(null)}>
-          <div className="bg-white rounded-xl shadow-xl w-full max-w-2xl max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
-            <div className="flex items-center justify-between px-4 py-3 border-b border-gray-200">
-              <h3 className="text-sm font-bold text-gray-700">Edit {editing.name || "Applicant"}</h3>
-              <button onClick={() => setEditing(null)} className="text-gray-400 hover:text-gray-600 text-lg leading-none px-2">✕</button>
-            </div>
-            <div className="p-4 grid grid-cols-2 gap-3">
-              {[
-                ["name", "Name"], ["email", "Email"], ["contact_no", "Contact No"],
-                ["locality", "Locality / Where they stay"], ["qualification", "Qualification"], ["experience_years", "Experience (years)"],
-                ["subject_applied_for", "Subject Applying For"],
-              ].map(([key, label]) => (
-                <div key={key}>
-                  <label className="text-xs text-gray-500 block mb-1">{label}</label>
-                  <input value={editing[key] ?? ""} onChange={e => setEditing((f: any) => ({ ...f, [key]: e.target.value }))}
-                    className="border border-gray-300 rounded px-2 py-1.5 text-xs w-full" />
-                </div>
-              ))}
-              <div>
-                <label className="text-xs text-gray-500 block mb-1">Branch</label>
-                <select value={editing.branch || ""} onChange={e => setEditing((f: any) => ({ ...f, branch: e.target.value }))}
-                  className="border border-gray-300 rounded px-2 py-1.5 text-xs w-full">
-                  <option value="">— Select —</option>
-                  <option value="Nanjangudu">Nanjangudu</option>
-                  <option value="KR Nagar">KR Nagar</option>
-                </select>
-              </div>
-              <div>
-                <label className="text-xs text-gray-500 block mb-1">Interview Batch</label>
-                <select value={editing.batch_id || ""} onChange={e => setEditing((f: any) => ({ ...f, batch_id: e.target.value }))}
-                  className="border border-gray-300 rounded px-2 py-1.5 text-xs w-full">
-                  <option value="">— Unassigned —</option>
-                  {batches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
-                </select>
-              </div>
-              <div>
-                <label className="text-xs text-gray-500 block mb-1">Photo</label>
-                <div className="flex items-center gap-2">
-                  {editing.photo && <img src={editing.photo} alt="" className="w-8 h-8 rounded-full object-cover border border-gray-200" />}
-                  <input type="file" accept="image/*" onChange={e => {
-                    const file = e.target.files?.[0]; if (!file) return;
-                    const reader = new FileReader();
-                    reader.onload = ev => setEditing((f: any) => ({ ...f, photo: ev.target?.result as string }));
-                    reader.readAsDataURL(file);
-                  }} className="text-xs" />
-                </div>
-              </div>
-              <div className="col-span-2">
-                <label className="text-xs text-gray-500 block mb-1">Stage(s) Applying For</label>
-                <div className="flex flex-wrap gap-2 border border-gray-300 rounded px-2 py-1.5">
-                  {SCHOOL_STAGES.map(s => (
-                    <label key={s} className="flex items-center gap-1 text-xs text-gray-700">
-                      <input type="checkbox" checked={(editing.school_stage || []).includes(s)}
-                        onChange={e => setEditing((f: any) => ({
-                          ...f,
-                          school_stage: e.target.checked ? [...(f.school_stage || []), s] : (f.school_stage || []).filter((x: string) => x !== s),
-                        }))}
-                        className="w-3.5 h-3.5 accent-indigo-600" />
-                      {s}
-                    </label>
-                  ))}
-                </div>
-                <p className="text-[10px] text-gray-400 mt-0.5">Use this when the resume didn't clearly state the subject/stage, or to correct a wrong auto-fill.</p>
-              </div>
-              <div className="col-span-2">
-                <label className="text-xs text-gray-500 block mb-1">Grade(s) Applying For</label>
-                <div className="flex flex-wrap gap-2 border border-gray-300 rounded px-2 py-1.5">
-                  {GRADES.map(g => (
-                    <label key={g} className="flex items-center gap-1 text-xs text-gray-700">
-                      <input type="checkbox" checked={(editing.grade || []).includes(g)}
-                        onChange={e => setEditing((f: any) => ({
-                          ...f,
-                          grade: e.target.checked ? [...(f.grade || []), g] : (f.grade || []).filter((x: string) => x !== g),
-                        }))}
-                        className="w-3.5 h-3.5 accent-indigo-600" />
-                      {g}
-                    </label>
-                  ))}
-                </div>
-                <p className="text-[10px] text-gray-400 mt-0.5">More precise than Stage — e.g. "Grade 3" within Preparatory.</p>
-              </div>
-            </div>
-            <div className="flex justify-end gap-2 px-4 py-3 border-t border-gray-200">
-              <button onClick={() => setEditing(null)} className="px-3 py-1.5 text-xs text-gray-600 hover:text-gray-800">Cancel</button>
-              <button onClick={saveEdit} disabled={savingEdit} className="px-4 py-1.5 bg-indigo-600 text-white text-xs rounded-lg hover:bg-indigo-700 disabled:opacity-50 font-semibold">
-                {savingEdit ? "Saving..." : "Save Changes"}
-              </button>
-            </div>
-          </div>
-        </div>
+        <CandidateEditModal
+          applicant={editing}
+          batches={batches}
+          onClose={() => setEditing(null)}
+          onSaved={(updated) => {
+            setApplicants(prev => prev.map(x => x.id === updated.id ? { ...x, ...updated } : x));
+            setEditing(null);
+            setMessage("✅ Applicant updated");
+            setTimeout(() => setMessage(""), 3000);
+          }}
+        />
       )}
 
       {showBatchModal && (
@@ -1121,6 +1249,10 @@ function HiringProcessTab() {
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
   const [expanded, setExpanded] = useState<string | null>(null);
+  // While one candidate is expanded, everyone else collapses into a one-line summary
+  // instead of staying listed in full — keeps the screen focused on just that candidate.
+  const [showAllWhileExpanded, setShowAllWhileExpanded] = useState(false);
+  useEffect(() => { setShowAllWhileExpanded(false); }, [expanded]);
 
   const [batchTab, setBatchTab] = useState<string>(""); // "" = All, "unassigned" = no batch, else batch id
 
@@ -1156,6 +1288,8 @@ function HiringProcessTab() {
   const [savingJoin, setSavingJoin] = useState<string | null>(null);
   const [generatingLetter, setGeneratingLetter] = useState<string | null>(null);
   const [joinedFilter, setJoinedFilter] = useState("");
+
+  const [editingCandidate, setEditingCandidate] = useState<any | null>(null);
 
   const [remarks, setRemarks] = useState<any[]>([]);
   const [showRemarksModal, setShowRemarksModal] = useState(false);
@@ -1690,7 +1824,7 @@ function HiringProcessTab() {
               </tr>
             </thead>
             <tbody>
-              {filtered.map(({ applicant: a, interview: iv }) => {
+              {(expanded && !showAllWhileExpanded ? filtered.filter(r => r.applicant.id === expanded) : filtered).map(({ applicant: a, interview: iv }) => {
                 const step = stepFor(iv);
                 const roundToSchedule = roundNeedingSchedule(step);
                 const f = roundToSchedule ? fieldFor(a, iv, roundToSchedule) : null;
@@ -1726,6 +1860,10 @@ function HiringProcessTab() {
                       <tr className="bg-indigo-50/30">
                         <td colSpan={7} className="px-4 py-4">
                           <div className="space-y-4 max-w-3xl">
+                            <button onClick={() => setEditingCandidate(a)} className="text-xs text-indigo-600 hover:text-indigo-800 underline font-medium">
+                              ✏️ Edit Candidate Details
+                            </button>
+
                             {/* Step 1: Written round */}
                             {renderRoundStep(a, iv, "written", 1)}
 
@@ -1842,6 +1980,14 @@ function HiringProcessTab() {
                   </Fragment>
                 );
               })}
+              {expanded && !showAllWhileExpanded && filtered.length > 1 && (
+                <tr>
+                  <td colSpan={7} className="px-3 py-2 text-center text-xs text-gray-400 bg-gray-50">
+                    {filtered.length - 1} other candidate(s) hidden while you're focused on this one —{" "}
+                    <button onClick={() => setShowAllWhileExpanded(true)} className="text-indigo-600 underline font-medium">Show all</button>
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         )}
@@ -1852,6 +1998,20 @@ function HiringProcessTab() {
       )}
       {showDemoCriteriaModal && (
         <ManageDemoCriteriaModal criteria={demoCriteria} onClose={() => setShowDemoCriteriaModal(false)} onChange={loadDemoCriteria} />
+      )}
+      {editingCandidate && (
+        <CandidateEditModal
+          applicant={editingCandidate}
+          batches={batches}
+          interview={interviewFor(editingCandidate.id)}
+          onClose={() => setEditingCandidate(null)}
+          onSaved={(updated) => {
+            setApplicants(prev => prev.map(x => x.id === updated.id ? { ...x, ...updated } : x));
+            setEditingCandidate(null);
+            setMessage("✅ Candidate updated");
+            setTimeout(() => setMessage(""), 3000);
+          }}
+        />
       )}
     </div>
   );
