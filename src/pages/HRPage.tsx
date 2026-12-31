@@ -2,8 +2,34 @@ import { useState, useEffect, useRef, Fragment } from "react";
 import axios from "axios";
 import * as XLSX from "xlsx";
 import { getAPI } from "../utils/api";
+import { SCHOOLS } from "../config/schools";
 
 const API = getAPI();
+// The two real campuses — each is a fully separate backend/database, so viewing
+// "both" on the Dashboard means fetching from both base URLs and merging client-side,
+// not just filtering one shared dataset. (Excludes the throwaway local-test entry.)
+const BRANCH_APIS = SCHOOLS.filter(s => s.id === "nanjangudu" || s.id === "krnagar");
+
+function mergeSummaries(list: any[]) {
+  if (list.length <= 1) return list[0] || null;
+  const bySubject: Record<string, number> = {};
+  for (const s of list) for (const [k, v] of Object.entries(s.bySubject || {})) bySubject[k] = (bySubject[k] || 0) + (v as number);
+  const sum = (sel: (s: any) => number) => list.reduce((n, s) => n + sel(s), 0);
+  return {
+    totalApplicants: sum(s => s.totalApplicants),
+    shortlisted: sum(s => s.shortlisted),
+    selected: sum(s => s.selected),
+    hired: sum(s => s.hired),
+    joined: sum(s => s.joined),
+    bySubject,
+    interviews: {
+      total: sum(s => s.interviews.total),
+      attended: sum(s => s.interviews.attended),
+      absent: sum(s => s.interviews.absent),
+      upcoming: sum(s => s.interviews.upcoming),
+    },
+  };
+}
 
 function normaliseKey(k: string) { return k.toLowerCase().replace(/[^a-z0-9]/g, ""); }
 function pick(row: any, ...candidates: string[]) {
@@ -207,7 +233,7 @@ function DrillModal({ drill, batches, onClose, onAnyChange }: { drill: { title: 
                     return <span>{fmtDate(date)} {attended === true ? "✅" : attended === false ? "❌" : ""}</span>;
                   };
                   return (
-                    <tr key={i.id} className="border-b border-gray-100 hover:bg-gray-50 cursor-pointer" onClick={() => i.applicant && setSelected({ applicant: i.applicant, interview: i })} title={i.applicant ? "Click to see full details" : undefined}>
+                    <tr key={i.id} className="border-b border-gray-100 hover:bg-gray-50 cursor-pointer" onClick={() => i.applicant && setSelected({ applicant: { ...i.applicant, _apiBase: i._apiBase }, interview: i })} title={i.applicant ? "Click to see full details" : undefined}>
                       <td className="px-3 py-2 font-medium text-gray-800">{i.applicant?.name || "—"}</td>
                       <td className="px-3 py-2 text-center whitespace-nowrap">{roundCell("written")}</td>
                       <td className="px-3 py-2 text-center whitespace-nowrap">{roundCell("oral")}</td>
@@ -224,8 +250,9 @@ function DrillModal({ drill, batches, onClose, onAnyChange }: { drill: { title: 
       {selected && (
         <CandidateEditModal
           applicant={selected.applicant}
-          batches={batches}
+          batches={batches.filter(b => !b._apiBase || !selected.applicant._apiBase || b._apiBase === selected.applicant._apiBase)}
           interview={selected.interview}
+          apiBase={selected.applicant._apiBase}
           onClose={() => setSelected(null)}
           onSaved={() => { setSelected(null); onAnyChange(); }}
         />
@@ -239,9 +266,13 @@ function DrillModal({ drill, batches, onClose, onAnyChange }: { drill: { title: 
 // Applications, and Hiring Process alike so there's a single edit surface instead of
 // three different partial ones. Opens as a modal, so everyone else on screen is
 // hidden behind it rather than cluttering the view.
-function CandidateEditModal({ applicant, batches, interview, onClose, onSaved }: {
-  applicant: any; batches: any[]; interview?: any; onClose: () => void; onSaved: (updated: any) => void;
+function CandidateEditModal({ applicant, batches, interview, apiBase, onClose, onSaved }: {
+  applicant: any; batches: any[]; interview?: any; apiBase?: string; onClose: () => void; onSaved: (updated: any) => void;
 }) {
+  // Defaults to the logged-in branch's API — but when this candidate came from a
+  // combined/other-branch dashboard view, it carries its own origin branch instead,
+  // so edits always land on the database the candidate actually lives in.
+  const base = apiBase || applicant._apiBase || API;
   const [form, setForm] = useState<any>({ ...applicant, school_stage: applicant.school_stage || [], grade: applicant.grade || [] });
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState("");
@@ -265,7 +296,7 @@ function CandidateEditModal({ applicant, batches, interview, onClose, onSaved }:
       joined: !!form.joined, joining_date: form.joining_date || null,
     };
     try {
-      const r = await axios.patch(`${API}/hr/applicants/${applicant.id}`, payload);
+      const r = await axios.patch(`${base}/hr/applicants/${applicant.id}`, payload);
       onSaved({ ...applicant, ...payload, ...r.data });
     } catch { setErr("❌ Error saving changes"); setSaving(false); return; }
     setSaving(false);
@@ -452,23 +483,38 @@ function DashboardTab() {
   const [loading, setLoading] = useState(true);
   const [drill, setDrill] = useState<{ title: string; kind: "applicants" | "interviews"; rows: any[] } | null>(null);
 
+  // Which branch(es) to show — defaults to whichever branch you're logged into.
+  // "both" fetches from both branch backends in parallel and merges the results.
+  const [branchView, setBranchView] = useState<string>(() => {
+    const cur = localStorage.getItem("cbas_school_id");
+    return BRANCH_APIS.some(b => b.id === cur) ? (cur as string) : BRANCH_APIS[0].id;
+  });
+  const basesFor = (view: string) => view === "both" ? BRANCH_APIS.map(b => b.api) : [BRANCH_APIS.find(b => b.id === view)?.api || API];
+
   const load = async () => {
     setLoading(true);
     try {
-      const [s, a, i, b] = await Promise.all([
-        axios.get(`${API}/hr/dashboard/summary`, { params: { batch_id: batchFilter || undefined } }),
-        axios.get(`${API}/hr/applicants`),
-        axios.get(`${API}/hr/interviews`),
-        axios.get(`${API}/hr/batches`),
-      ]);
-      setSummary(s.data);
-      setAllApplicants(a.data || []);
-      setAllInterviews(i.data || []);
-      setBatches(b.data || []);
+      const bases = basesFor(branchView);
+      const perBranch = await Promise.all(bases.map(base => Promise.all([
+        axios.get(`${base}/hr/dashboard/summary`, { params: { batch_id: batchFilter || undefined } }),
+        axios.get(`${base}/hr/applicants`),
+        axios.get(`${base}/hr/interviews`),
+        axios.get(`${base}/hr/batches`),
+      ])));
+      const branchName = (base: string) => BRANCH_APIS.find(b => b.api === base)?.location || base;
+      setSummary(mergeSummaries(perBranch.map(([s]) => s.data)));
+      setAllApplicants(perBranch.flatMap(([, a], idx) => (a.data || []).map((x: any) => ({ ...x, _apiBase: bases[idx] }))));
+      setAllInterviews(perBranch.flatMap(([, , i], idx) => (i.data || []).map((x: any) => ({ ...x, _apiBase: bases[idx] }))));
+      setBatches(perBranch.flatMap(([, , , b], idx) => (b.data || []).map((x: any) => ({
+        ...x, _apiBase: bases[idx],
+        name: bases.length > 1 ? `${x.name} (${branchName(bases[idx])})` : x.name,
+      }))));
     } catch { setSummary(null); }
     setLoading(false);
   };
-  useEffect(() => { load(); }, [batchFilter]);
+  useEffect(() => { load(); }, [batchFilter, branchView]);
+  // A batch picked under one branch view won't exist under another — clear it on switch.
+  useEffect(() => { setBatchFilter(""); }, [branchView]);
 
   // The matrix + drill-downs below use the raw lists — scope them to the selected batch too
   const applicants = batchFilter ? allApplicants.filter(a => a.batch_id === batchFilter) : allApplicants;
@@ -503,7 +549,12 @@ function DashboardTab() {
 
   return (
     <div className="space-y-4">
-      <div className="bg-white rounded-xl shadow border border-gray-200 p-3 flex items-center gap-3">
+      <div className="bg-white rounded-xl shadow border border-gray-200 p-3 flex items-center gap-3 flex-wrap">
+        <label className="text-xs text-gray-500">Branch</label>
+        <select value={branchView} onChange={e => setBranchView(e.target.value)} className="border border-gray-300 rounded px-2 py-1.5 text-sm">
+          {BRANCH_APIS.map(b => <option key={b.id} value={b.id}>{b.location}</option>)}
+          <option value="both">Both</option>
+        </select>
         <label className="text-xs text-gray-500">Batch</label>
         <select value={batchFilter} onChange={e => setBatchFilter(e.target.value)} className="border border-gray-300 rounded px-2 py-1.5 text-sm">
           <option value="">All Batches</option>
