@@ -32,6 +32,9 @@ export default function DemoEvaluationPage({ assignments, onSubmitted }: { assig
       await axios.patch(`${API}/hr/interviews/${iv.id}/scores`, {
         demo_criteria_results: results[iv.id] || {},
         demo_notes: notes[iv.id] || "",
+        // Submitting an evaluation is proof the candidate attended — no separate
+        // "mark Attended" click needed from HR for this round.
+        demo_attended: true,
       });
       setMessage("✅ Evaluation submitted");
       onSubmitted();
