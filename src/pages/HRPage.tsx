@@ -76,6 +76,35 @@ function Avatar({ src, name, onChange }: { src?: string; name?: string; onChange
   );
 }
 
+// Shared by Resume / Application Form / Written Test softcopy viewing — PDFs preview
+// in-browser via iframe, anything else (Word docs, images saved as non-PDF) just downloads.
+function DocumentViewerModal({ doc, onClose }: { doc: { name: string; url: string }; onClose: () => void }) {
+  return (
+    <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={onClose}>
+      <div className="bg-white rounded-xl shadow-xl w-full max-w-4xl h-[90vh] flex flex-col" onClick={e => e.stopPropagation()}>
+        <div className="flex items-center justify-between px-4 py-2 border-b border-gray-200">
+          <h3 className="text-sm font-bold text-gray-700">{doc.name}</h3>
+          <button onClick={onClose} className="text-gray-400 hover:text-gray-600 text-lg leading-none px-2">✕</button>
+        </div>
+        {doc.url.startsWith("data:application/pdf") ? (
+          <iframe src={doc.url} className="flex-1 w-full rounded-b-xl" title="Document preview" />
+        ) : doc.url.startsWith("data:image") ? (
+          <div className="flex-1 overflow-auto flex items-center justify-center bg-gray-50">
+            <img src={doc.url} alt={doc.name} className="max-w-full max-h-full object-contain" />
+          </div>
+        ) : (
+          <div className="flex-1 flex flex-col items-center justify-center gap-3 text-sm text-gray-500">
+            <p>This file type can't be previewed in-browser — only PDFs and images support in-app viewing.</p>
+            <a href={doc.url} download={doc.name} className="px-3 py-1.5 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 text-xs font-medium">
+              ⬇ Download instead
+            </a>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 const STAGE_LABELS: Record<string, string> = {
   applied: "Applied", shortlisted: "Shortlisted", interview_scheduled: "Interview Scheduled",
   interviewed: "Interviewed", selected: "Selected", rejected: "Rejected", hired: "Hired",
@@ -282,6 +311,7 @@ function CandidateEditModal({ applicant, interview, apiBase, onClose, onSaved }:
   const [form, setForm] = useState<any>({ ...applicant, school_stage: applicant.school_stage || [], grade: applicant.grade || [] });
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState("");
+  const [viewingDoc, setViewingDoc] = useState<{ name: string; url: string } | null>(null);
   const set = (k: string, v: any) => setForm((f: any) => ({ ...f, [k]: v }));
 
   const save = async () => {
@@ -295,6 +325,7 @@ function CandidateEditModal({ applicant, interview, apiBase, onClose, onSaved }:
       expected_salary: form.expected_salary === "" ? null : form.expected_salary,
       subject_applied_for: form.subject_applied_for, school_stage: form.school_stage, grade: form.grade,
       branch: form.branch, batch_date: form.batch_date || null, source_portal: form.source_portal, photo: form.photo,
+      application_form_file: form.application_form_file,
       background_verified: !!form.background_verified, background_verified_notes: form.background_verified_notes,
       salary_slip_verified: !!form.salary_slip_verified, salary_slip_verified_notes: form.salary_slip_verified_notes,
       previous_employer_verified: !!form.previous_employer_verified, previous_employer_verified_notes: form.previous_employer_verified_notes,
@@ -369,6 +400,28 @@ function CandidateEditModal({ applicant, interview, apiBase, onClose, onSaved }:
                   }} className="text-xs" />
                 </div>
               </div>
+              <div>
+                <label className="text-xs text-gray-500 block mb-1">Application Form (softcopy)</label>
+                <div className="flex items-center gap-2 flex-wrap">
+                  {form.application_form_file && (
+                    <button type="button" onClick={() => setViewingDoc({ name: `${form.name || "Candidate"}'s Application Form`, url: form.application_form_file })}
+                      className="text-indigo-600 underline text-xs">View</button>
+                  )}
+                  <input type="file" accept=".pdf,image/*" onChange={e => {
+                    const file = e.target.files?.[0]; if (!file) return;
+                    const reader = new FileReader();
+                    reader.onload = ev => set("application_form_file", ev.target?.result as string);
+                    reader.readAsDataURL(file);
+                  }} className="text-xs" />
+                </div>
+              </div>
+              {form.resume_file && (
+                <div>
+                  <label className="text-xs text-gray-500 block mb-1">Resume</label>
+                  <button type="button" onClick={() => setViewingDoc({ name: `${form.name || "Candidate"}'s Resume`, url: form.resume_file })}
+                    className="text-indigo-600 underline text-xs">View</button>
+                </div>
+              )}
               <div className="col-span-2">
                 <label className="text-xs text-gray-500 block mb-1">Stage(s) Applying For</label>
                 <div className="flex flex-wrap gap-2 border border-gray-300 rounded px-2 py-1.5">
@@ -456,6 +509,10 @@ function CandidateEditModal({ applicant, interview, apiBase, onClose, onSaved }:
                     <p className="text-gray-500">Date: {interview[`${round}_date`] ? fmtDate(interview[`${round}_date`]) : "—"}</p>
                     <p className="text-gray-500">Attended: {interview[`${round}_attended`] === true ? "Yes" : interview[`${round}_attended`] === false ? "No" : "—"}</p>
                     <p className="text-gray-500">Marks: {interview[`${round}_marks`] ?? "—"}/{interview[`${round}_max`] ?? "—"}</p>
+                    {round === "written" && interview.written_test_file && (
+                      <button type="button" onClick={() => setViewingDoc({ name: `${form.name || "Candidate"}'s Written Test`, url: interview.written_test_file })}
+                        className="text-indigo-600 underline">View Answer Sheet</button>
+                    )}
                   </div>
                 ))}
               </div>
@@ -473,6 +530,7 @@ function CandidateEditModal({ applicant, interview, apiBase, onClose, onSaved }:
           </button>
         </div>
       </div>
+      {viewingDoc && <DocumentViewerModal doc={viewingDoc} onClose={() => setViewingDoc(null)} />}
     </div>
   );
 }
@@ -667,6 +725,7 @@ function ApplicationsTab() {
   const [resumeFile, setResumeFile] = useState<string>("");
   const [resumeFileName, setResumeFileName] = useState("");
   const [photoFile, setPhotoFile] = useState<string>("");
+  const [applicationFormFile, setApplicationFormFile] = useState<string>("");
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -680,7 +739,7 @@ function ApplicationsTab() {
   const [importing, setImporting] = useState(false);
   const [uploadingResumes, setUploadingResumes] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [viewingResume, setViewingResume] = useState<{ name: string; url: string } | null>(null);
+  const [viewingDoc, setViewingDoc] = useState<{ name: string; url: string } | null>(null);
   const [editing, setEditing] = useState<any | null>(null);
 
   const load = async () => {
@@ -773,6 +832,24 @@ function ApplicationsTab() {
     }
   };
 
+  // Softcopy of the candidate's filled paper application form — same upload pattern as photo/resume.
+  const uploadApplicationForm = (a: any) => (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]; if (!file) return;
+    const reader = new FileReader();
+    reader.onload = async ev => {
+      const dataUri = ev.target?.result as string;
+      setApplicants(prev => prev.map(x => x.id === a.id ? { ...x, application_form_file: dataUri } : x));
+      try {
+        await axios.patch(`${API}/hr/applicants/${a.id}`, { application_form_file: dataUri });
+      } catch {
+        setApplicants(prev => prev.map(x => x.id === a.id ? { ...x, application_form_file: a.application_form_file } : x));
+        setMessage("❌ Error uploading application form"); setTimeout(() => setMessage(""), 3000);
+      }
+    };
+    reader.readAsDataURL(file);
+    e.target.value = "";
+  };
+
   const [bulkDate, setBulkDate] = useState("");
   const assignSelectedDate = async () => {
     if (!bulkDate || selected.size === 0) return;
@@ -815,13 +892,20 @@ function ApplicationsTab() {
     reader.readAsDataURL(file);
   };
 
+  const handleApplicationFormFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]; if (!file) return;
+    const reader = new FileReader();
+    reader.onload = ev => setApplicationFormFile(ev.target?.result as string);
+    reader.readAsDataURL(file);
+  };
+
   const saveNew = async () => {
     if (!form.name) { setMessage("❌ Name is required"); return; }
     setSaving(true);
     try {
-      await axios.post(`${API}/hr/applicants`, { ...form, resume_file: resumeFile || undefined, photo: photoFile || undefined });
+      await axios.post(`${API}/hr/applicants`, { ...form, resume_file: resumeFile || undefined, photo: photoFile || undefined, application_form_file: applicationFormFile || undefined });
       setMessage("✅ Applicant added");
-      setForm(EMPTY_FORM); setResumeFile(""); setResumeFileName(""); setPhotoFile(""); setShowAdd(false);
+      setForm(EMPTY_FORM); setResumeFile(""); setResumeFileName(""); setPhotoFile(""); setApplicationFormFile(""); setShowAdd(false);
       load();
     } catch { setMessage("❌ Error saving applicant"); }
     setSaving(false);
@@ -1026,6 +1110,11 @@ function ApplicationsTab() {
                 {photoFile && <img src={photoFile} alt="Preview" className="w-8 h-8 rounded-full object-cover border border-gray-200" />}
               </div>
             </div>
+            <div>
+              <label className="text-xs text-gray-500 block mb-1">Application Form (optional — softcopy of the filled paper form)</label>
+              <input type="file" accept=".pdf,image/*" onChange={handleApplicationFormFile} className="text-xs" />
+              {applicationFormFile && <p className="text-xs text-gray-400 mt-1">✓ Attached</p>}
+            </div>
           </div>
           <p className="text-xs text-gray-400 mt-2">Leave anything blank if it's not on the resume — nothing here is required except name.</p>
           <button onClick={saveNew} disabled={saving} className="mt-3 px-4 py-1.5 bg-indigo-600 text-white text-xs rounded-lg hover:bg-indigo-700 disabled:opacity-50 font-semibold">
@@ -1112,11 +1201,23 @@ function ApplicationsTab() {
                           <div><span className="text-gray-400">Applied:</span> {fmtDate(a.created_at)}</div>
                           {a.resume_file && (
                             <div>
-                              <button onClick={() => setViewingResume({ name: a.name || "Resume", url: a.resume_file })} className="text-indigo-600 underline">
+                              <button onClick={() => setViewingDoc({ name: `${a.name || "Resume"}'s Resume`, url: a.resume_file })} className="text-indigo-600 underline">
                                 View Resume
                               </button>
                             </div>
                           )}
+                          <div onClick={e => e.stopPropagation()}>
+                            {a.application_form_file ? (
+                              <button onClick={() => setViewingDoc({ name: `${a.name || "Candidate"}'s Application Form`, url: a.application_form_file })} className="text-indigo-600 underline">
+                                View Application Form
+                              </button>
+                            ) : (
+                              <label className="text-indigo-600 underline cursor-pointer">
+                                Upload Application Form
+                                <input type="file" accept=".pdf,image/*" className="hidden" onChange={uploadApplicationForm(a)} />
+                              </label>
+                            )}
+                          </div>
                         </div>
 
                         <div className="border-t border-indigo-100 pt-2 mt-2">
@@ -1162,26 +1263,7 @@ function ApplicationsTab() {
         )}
       </div>
 
-      {viewingResume && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={() => setViewingResume(null)}>
-          <div className="bg-white rounded-xl shadow-xl w-full max-w-4xl h-[90vh] flex flex-col" onClick={e => e.stopPropagation()}>
-            <div className="flex items-center justify-between px-4 py-2 border-b border-gray-200">
-              <h3 className="text-sm font-bold text-gray-700">{viewingResume.name}'s Resume</h3>
-              <button onClick={() => setViewingResume(null)} className="text-gray-400 hover:text-gray-600 text-lg leading-none px-2">✕</button>
-            </div>
-            {viewingResume.url.startsWith("data:application/pdf") ? (
-              <iframe src={viewingResume.url} className="flex-1 w-full rounded-b-xl" title="Resume preview" />
-            ) : (
-              <div className="flex-1 flex flex-col items-center justify-center gap-3 text-sm text-gray-500">
-                <p>Word files can't be previewed in-browser — only PDF resumes support in-app viewing.</p>
-                <a href={viewingResume.url} download={viewingResume.name} className="px-3 py-1.5 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 text-xs font-medium">
-                  ⬇ Download instead
-                </a>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+      {viewingDoc && <DocumentViewerModal doc={viewingDoc} onClose={() => setViewingDoc(null)} />}
 
       {editing && (
         <CandidateEditModal
@@ -1269,6 +1351,7 @@ function HiringProcessTab() {
   const [message, setMessage] = useState("");
   // Which candidate's full "Hiring Progress" modal is open, if any.
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [viewingDoc, setViewingDoc] = useState<{ name: string; url: string } | null>(null);
 
   const [dateTab, setDateTab] = useState<string>(""); // "" = All, "no-date" = no date, else an actual date string
 
@@ -1478,6 +1561,19 @@ function HiringProcessTab() {
     setSavingScores(null);
     setTimeout(() => setMessage(""), 3000);
   };
+  const uploadWrittenTestFile = async (iv: any, file: File) => {
+    const reader = new FileReader();
+    reader.onload = async ev => {
+      const dataUri = ev.target?.result as string;
+      try {
+        await axios.patch(`${API}/hr/interviews/${iv.id}/scores`, { written_test_file: dataUri });
+        setMessage("✅ Written test uploaded");
+        load();
+      } catch { setMessage("❌ Error uploading written test"); }
+      setTimeout(() => setMessage(""), 3000);
+    };
+    reader.readAsDataURL(file);
+  };
   const scoreInput = (iv: any, round: Round, field: "marks" | "max") => (
     <input type="number" step="0.5" value={scoreFieldsFor(iv, round)[field] ?? ""}
       onChange={e => setScoreField(iv, round, field, e.target.value)}
@@ -1630,6 +1726,23 @@ function HiringProcessTab() {
                 {iv[`${round}_notes`] && <span className="text-gray-400"> — {iv[`${round}_notes`]}</span>}
               </p>
               <button onClick={() => toggleSet(scoresOpen, setScoresOpen, scoreKey)} className="text-xs text-indigo-600 underline">✏️ Edit</button>
+            </div>
+          )}
+
+          {round === "written" && attended === true && (
+            <div className="mt-2 flex items-center gap-2 text-xs">
+              {iv.written_test_file ? (
+                <button onClick={() => setViewingDoc({ name: `${a.name || "Candidate"}'s Written Test`, url: iv.written_test_file })} className="text-indigo-600 underline">
+                  View Written Test Answer Sheet
+                </button>
+              ) : (
+                <label className="text-indigo-600 underline cursor-pointer">
+                  Upload Written Test Answer Sheet
+                  <input type="file" accept=".pdf,image/*" className="hidden" onChange={e => {
+                    const file = e.target.files?.[0]; if (file) uploadWrittenTestFile(iv, file);
+                  }} />
+                </label>
+              )}
             </div>
           )}
 
@@ -2052,6 +2165,7 @@ function HiringProcessTab() {
         );
       })()}
 
+      {viewingDoc && <DocumentViewerModal doc={viewingDoc} onClose={() => setViewingDoc(null)} />}
       {showRemarksModal && (
         <ManageRemarksModal remarks={remarks} onClose={() => setShowRemarksModal(false)} onChange={loadRemarks} />
       )}
