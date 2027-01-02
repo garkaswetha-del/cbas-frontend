@@ -650,6 +650,10 @@ export default function UserManagementPage() {
                     <option value="principal">Principal</option>
                     <option value="hr">HR</option>
                     <option value="chairman">Chairman</option>
+                    <option value="uniform_distribution">Uniform: Distribution</option>
+                    <option value="uniform_additional">Uniform: Additional Uniform</option>
+                    <option value="uniform_exchange">Uniform: Exchange</option>
+                    <option value="uniform_stock">Uniform: Stock Manager</option>
                   </select>
                 </div>
                 <div>
@@ -946,6 +950,10 @@ export default function UserManagementPage() {
                                             <option value="admin">Admin</option>
                                             <option value="principal">Principal</option>
                                             <option value="hr">HR</option>
+                                            <option value="uniform_distribution">Uniform: Distribution</option>
+                                            <option value="uniform_additional">Uniform: Additional Uniform</option>
+                                            <option value="uniform_exchange">Uniform: Exchange</option>
+                                            <option value="uniform_stock">Uniform: Stock Manager</option>
                                           </select>
                                         </div>
                                         <div>
@@ -1352,6 +1360,10 @@ export default function UserManagementPage() {
                     <option value="principal">Principal</option>
                     <option value="hr">HR</option>
                     <option value="chairman">Chairman</option>
+                    <option value="uniform_distribution">Uniform: Distribution</option>
+                    <option value="uniform_additional">Uniform: Additional Uniform</option>
+                    <option value="uniform_exchange">Uniform: Exchange</option>
+                    <option value="uniform_stock">Uniform: Stock Manager</option>
                   </select>
                 </div>
                 <div>

@@ -27,6 +27,10 @@ import GoalTrackerPage from "./pages/GoalTrackerPage";
 import HRPage from "./pages/HRPage";
 import InductionPage from "./pages/InductionPage";
 import DemoEvaluationPage from "./pages/DemoEvaluationPage";
+import UniformDistributionPage from "./pages/UniformDistributionPage";
+import UniformAdditionalPage from "./pages/UniformAdditionalPage";
+import UniformExchangePage from "./pages/UniformExchangePage";
+import UniformStockPage from "./pages/UniformStockPage";
 import { deriveAHMStage } from "./utils/stage";
 
 const CLASS_TABS = (isClassTeacher: boolean) => [
@@ -582,6 +586,32 @@ function App() {
           </button>
         </div>
         <HRPage />
+      </div>
+    );
+  }
+
+  // Uniform module: 4 dedicated logins, each landing straight on their own narrow
+  // counter screen — no sidebar, no access to anything else (same pattern as HR).
+  const UNIFORM_ROLE_PAGES: Record<string, { label: string; Page: React.ComponentType<any> }> = {
+    uniform_distribution: { label: "Books & Uniform Distribution", Page: UniformDistributionPage },
+    uniform_additional: { label: "Additional Uniform", Page: UniformAdditionalPage },
+    uniform_exchange: { label: "Uniform Exchange", Page: UniformExchangePage },
+    uniform_stock: { label: "Uniform Stock Manager", Page: UniformStockPage },
+  };
+  if (UNIFORM_ROLE_PAGES[user.role]) {
+    const { label, Page } = UNIFORM_ROLE_PAGES[user.role];
+    return (
+      <div className="min-h-screen bg-gray-100">
+        <div className="sticky top-0 z-40 bg-indigo-900 px-4 py-3 flex items-center justify-between shadow">
+          <div>
+            <h1 className="text-white text-sm font-bold leading-tight">{getSchoolName()}</h1>
+            <p className="text-indigo-300 text-xs">{label}</p>
+          </div>
+          <button onClick={handleLogout} className="text-indigo-200 hover:text-white text-xs px-3 py-1.5 border border-indigo-600 rounded-lg hover:bg-indigo-800">
+            🚪 Sign Out
+          </button>
+        </div>
+        <Page user={user} />
       </div>
     );
   }
